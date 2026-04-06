@@ -19,11 +19,6 @@ Rule *type_restrain(
   if ((result = rule_search(inductor, source, target)) != NULL)
     return result;
 
-  // A join type shouldn't ever appear as a source, and a meet type shouldn't
-  // ever appear as a target.
-  assert(target->tag != MUON_JOIN_TYPE);
-  assert(source->tag != MUON_MEET_TYPE);
-
   // A scheme type shouldn't appear as a target unless we're dealing with a
   // higher ranked type, which we don't support at the moment
   assert(target->tag != MUON_SCHEME_TYPE);
@@ -196,6 +191,21 @@ Rule *type_restrain(
     return result;
   }
 
+  if (source->tag == MUON_VARIABLE_TYPE || target->tag == MUON_VARIABLE_TYPE) {
+    inductor->tbd[inductor->tbd_length++] = result;
+    return result;
+  }
+
+  if (source->tag == MUON_MEET_TYPE) {
+    inductor->tbd[inductor->tbd_length++] = result;
+    return result;
+  }
+
+  if (target->tag == MUON_JOIN_TYPE) {
+    inductor->tbd[inductor->tbd_length++] = result;
+    return result;
+  }
+
   MuonJoinType *join_type;
   if ((join_type = muon_type_cast(source, join_type)) != NULL) {
     for (size_t i = 0; i < join_type->argc; i++) {
@@ -262,6 +272,10 @@ Rule *type_restrain(
   }
 
   return result;
+}
+
+Rule *type_validate(Inductor *inductor, Rule *rule) {
+  return rule;
 }
 
 Rule *type_assess(

@@ -13,4 +13,6 @@ Rule *type_restrain(
 Rule *type_assess(
     Inductor *inductor, MuonType *restrict source, MuonType *restrict target);
 
+Rule *type_validate(Inductor *inductor, Rule *rule);
+
 #endif /* MU_INDUCTOR_INDUCE_I */

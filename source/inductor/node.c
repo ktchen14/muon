@@ -63,6 +63,13 @@ void *induce_script(MuonInductor *inductor, MuonScript *script) {
     inductor->node[*offset + node->id].source = type;
   } while ((node = node_return(node)) != NULL);
 
+  for (size_t i = 0; i < 1000; i++) {
+    Rule *rule = inductor->tbd[i];
+    if (rule == NULL)
+      break;
+    type_validate(inductor, rule);
+  }
+
   for (size_t i = 0; i < inductor->rule_length; i++) {
     Rule *rule = &inductor->edge[i];
     if (rule->tag != INDIRECT_RULE)

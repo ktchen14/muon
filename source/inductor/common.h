@@ -109,6 +109,9 @@ struct Inductor {
   size_t rule_volume;
   Rule *edge;
 
+  size_t tbd_length;
+  Rule *tbd[1000];
+
   size_t instance_length;
   MuonInstance *instance[1000];
 
