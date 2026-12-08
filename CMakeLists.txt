@@ -41,8 +41,6 @@ target_link_libraries(muon-main PRIVATE muon)
 
 add_subdirectory(source)
 
-add_subdirectory(ruby)
-
 file(GLOB_RECURSE FORMAT_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/header/*.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/source/*.c"

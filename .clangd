@@ -18,14 +18,4 @@ Diagnostics:
 Documentation:
   CommentFormat: Doxygen
 
----
-
-If:
-  PathMatch: ruby/.*
-
-Diagnostics:
-  Includes:
-    IgnoreHeader:
-    - ruby/internal/.*.h
-
 # vim: set ft=yaml:
