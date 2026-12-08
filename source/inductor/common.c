@@ -3,7 +3,6 @@
 #include "../detector/detect.h"
 #include "../engine.h"
 #include "../inductor.h"
-#include "reduce.h"
 
 #include <assert.h>
 #include <stdlib.h>
@@ -15,37 +14,17 @@ MuonInductor *muon_induce_initialize(
     const MuonModule *module) {
   assert(detect_result(detect)->engine == opaque);
 
-  MuonType **solution;
-  if ((solution = malloc(sizeof(MuonType *[1000]))) == NULL)
-    return NULL;
-  for (size_t i = 0; i < 1000; i++)
-    solution[i] = NULL;
-
-  Semisolution **attitude_solution;
-  if ((attitude_solution = malloc(sizeof(Semisolution *[2000]))) == NULL)
-    return NULL;
-  for (size_t i = 0; i < 2000; i++)
-    attitude_solution[i] = NULL;
-
   size_t universe_volume = 1000;
   Rule *universe_data;
   if ((universe_data = malloc(sizeof(Rule[universe_volume]))) == NULL)
-    return NULL;
-
-  Vector(MuonType *) vector;
-  if ((vector = vector_allocate(MuonType *, 16)) == NULL)
     return NULL;
 
   *inductor = (MuonInductor) {
     .engine = opaque,
     .detect = detect_result(detect),
     .module = module,
-    .type_length = 1000,
-    .solution = solution,
-    .semisolution = attitude_solution,
     .rule_volume = universe_volume,
     .edge = universe_data,
-    .vector = vector,
   };
 
   Engine *engine = as_engine(opaque);
@@ -73,7 +52,7 @@ void (inductor_debug)( //-
   debug("  rankdir=\"BT\";\n");
   debug("  dpi=192;\n");
 
-  MuonType *roster[inductor->type_length] = {};
+  MuonType *roster[as_engine(inductor->engine)->type_number] = {};
 
   for (size_t i = 0; i < inductor->rule_length; i++) {
     Rule edge = inductor->edge[i];
@@ -89,15 +68,6 @@ void (inductor_debug)( //-
 
       (muon_type_debug)(source_type, args.type);
 
-      if (is_implicit_type(source_type)) {
-        MuonType *solution;
-        if ((solution = type_solution(inductor, source_type)) != NULL) {
-          debug(" [");
-          (muon_type_debug)(solution, args.type);
-          debug("]");
-        }
-      }
-
       debug("\"];\n");
       roster[source_type->id] = source_type;
     }
@@ -107,64 +77,17 @@ void (inductor_debug)( //-
 
       (muon_type_debug)(target_type, args.type);
 
-      if (is_implicit_type(target_type)) {
-        MuonType *solution;
-        if ((solution = type_solution(inductor, target_type)) != NULL) {
-          debug(" [");
-          (muon_type_debug)(solution, args.type);
-          debug("]");
-        }
-      }
-
       debug("\"];\n");
       roster[target_type->id] = target_type;
     }
 
     debug("  Type%zu -> Type%zu [", source_type->id, target_type->id);
 
-    if (edge.locked[1])
-      debug("dir=both,arrowtail=odot,");
-
-    if (edge.locked[0])
-      debug("arrowhead=odotnormal,");
-
-    if (edge.instance != NULL) {
-      debug("color=green,fontcolor=green,label=\"%zu\",", edge.instance->id);
-    } else {
-      switch (edge.tag) {
-        case NORMAL_RULE:
-          break;
-
-        case JOIN_RULE:
-          debug("color=purple,");
-          break;
-
-        case INDIRECT_RULE:
-          debug("color=gray,");
-          break;
-
-        case REJECTED_RULE:
-          debug("color=red,constraint=false,");
-          break;
-      }
-    }
+    if (edge.tag == INDIRECT_RULE)
+      debug("color=gray,");
 
     debug("];\n");
   }
-
-  // for (size_t i = 0; i < inductor->instance_length; i++) {
-  //   MuonInstance *instance = inductor->instance[i];
-  //   MuonSchemeType *scheme = instance->scheme;
-  //
-  //   for (size_t j = 0; j < scheme->argc; j++) {
-  //     MuonType *source_type = &scheme->argv[j]->as_type;
-  //     MuonType *target_type = &instance->argv[j]->as_type;
-  //
-  //     debug("  Type%zu -> Type%zu [", source_type->id, target_type->id);
-  //     debug("color=green,fontcolor=green,label=\"%zu\",", instance->id);
-  //     debug("];\n");
-  //   }
-  // }
 
   debug("}\n");
 }

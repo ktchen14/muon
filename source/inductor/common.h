@@ -15,17 +15,12 @@
 typedef struct Inductor MuonInductor;
 typedef struct Inductor Inductor;
 
-// ACCEPTED_RULE
-// REJECTED_RULE
-// UNTESTED_RULE
-
 typedef enum {
   NORMAL_RULE,
-  REJECTED_RULE,
   INDIRECT_RULE, // remove this (add this to a different layer of the graph)
-  JOIN_RULE,     // reductor only rule
 } RuleTag;
 
+/// An edge ⟨source ⇒ target⟩ in the type graph, i.e. source <: target
 typedef struct {
   union {
     MUON_HINT(packed) struct {
@@ -35,60 +30,11 @@ typedef struct {
 
     MuonType *vertex[2];
   };
-
-  // If locked[0], then this rule doesn't appear to rule_next(target, 0). If
-  // locked[1], then this rule doesn't appear to rule_next(source, 1). This is
-  // used, for example, to relate an origin type in a type scheme to its
-  // instance.
-  unsigned char locked : 2;
-  RuleTag tag : 6;
-
-  MuonInstance *instance; // optional
-
-  MuonNode *reason; // optional
-
-  union {
-    MuonType *center;
-    size_t i;
-  };
-} InductorRule;
-
-typedef struct {
-  union {
-    MUON_HINT(packed) struct {
-      MuonType *source;
-      MuonType *target;
-    };
-
-    MuonType *vertex[2];
-  };
-
-  // If locked[0], then this rule doesn't appear to rule_next(target, 0). If
-  // locked[1], then this rule doesn't appear to rule_next(source, 1). This is
-  // used, for example, to relate an origin type in a type scheme to its
-  // instance.
-  _Bool locked[2];
 
   RuleTag tag;
 
-  MuonInstance *instance; // optional
-
   MuonNode *reason; // optional
-
-  union {
-    MuonType *center;
-    size_t i;
-  };
 } Rule;
-
-typedef struct {
-  MuonType *type; // variant for instance == NULL
-  size_t argc;
-  struct InstanceSolution {
-    MuonInstance *instance;
-    MuonType *type;
-  } argv[] MUON_HINT(counted_by(argc));
-} Semisolution;
 
 struct Inductor {
   MuonEngine *engine;
@@ -101,21 +47,9 @@ struct Inductor {
     MuonType *target;
   } *node;
 
-  size_t type_length;
-  MuonType **solution;
-  Semisolution **semisolution; // indexed by type_id * 2 + charge
-
   size_t rule_length;
   size_t rule_volume;
   Rule *edge;
-
-  size_t tbd_length;
-  Rule *tbd[1000];
-
-  size_t instance_length;
-  MuonInstance *instance[1000];
-
-  Vector(MuonType *) vector;
 
   MuonCore *datatype_core;
 
@@ -148,8 +82,6 @@ typedef struct {
   _Bool charge = it->attitude.charge;
   for (size_t i; (i = it->i++) < it->inductor->rule_length;) {
     Rule *edge = &it->inductor->edge[i];
-    if (edge->locked[charge])
-      continue;
     if (edge->vertex[!charge] != it->attitude.type)
       continue;
     return edge;
@@ -158,7 +90,7 @@ typedef struct {
   return NULL;
 }
 
-static Rule *rule_insert(
+static inline Rule *rule_insert(
     Inductor *inductor, MuonType *source, MuonType *target) {
   if (inductor->rule_length >= inductor->rule_volume) {
     size_t volume = inductor->rule_volume;
@@ -183,34 +115,6 @@ static Rule *rule_insert(
     .target = target,
   };
   return result;
-}
-
-[[gnu::nonnull]] static inline Rule *edge_define(
-    Inductor *inductor, MuonType *source, MuonType *target) {
-  Rule *result;
-  if ((result = rule_search(inductor, source, target)) != NULL)
-    return result;
-  return rule_insert(inductor, source, target);
-}
-
-static inline Attitude type_next(const Inductor *inductor, Attitude origin) {
-  if (origin.type->tag != MUON_IMPLICIT_TYPE)
-    return type_at(origin, type_cursor(origin)->i++);
-
-  size_t i;
-  while ((i = type_cursor(origin)->i++) < inductor->rule_length) {
-    const Rule *rule = &inductor->edge[i];
-
-    if (rule->locked[origin.charge])
-      continue;
-
-    if (rule->vertex[!origin.charge] != origin.type)
-      continue;
-
-    return (Attitude) {rule->vertex[origin.charge], origin.charge};
-  }
-
-  return (Attitude) {};
 }
 
 #endif /* MUON_INDUCTOR_COMMON_I */

@@ -66,20 +66,6 @@ void *induce_script(MuonInductor *inductor, MuonScript *script) {
     inductor->node[*offset + node->id].source = type;
   } while ((node = node_return(node)) != NULL);
 
-  for (size_t i = 0; i < 1000; i++) {
-    Rule *rule = inductor->tbd[i];
-    if (rule == NULL)
-      break;
-    type_validate(inductor, rule);
-  }
-
-  for (size_t i = 0; i < inductor->rule_length; i++) {
-    Rule *rule = &inductor->edge[i];
-    if (rule->tag != INDIRECT_RULE)
-      continue;
-    *rule = inductor->edge[--inductor->rule_length];
-    i--;
-  }
   return inductor;
 
 except:
@@ -197,9 +183,6 @@ MUON_HINT(nonnull) static MuonType *record_expr_return(
 
   for (size_t i = 0; i < expr->argc; i++)
     core_allocation->argv[i] = expr->argv[i]->name;
-  /* qsort(&core_allocation->argv[j], expr->argc - j, sizeof(mu_expr_member_t),
-   */
-  /*     type_member_cmp); */
   // TODO: check for duplicates
 
   MuonRecordCore *core;
@@ -454,13 +437,6 @@ MUON_HINT(nonnull) static MuonType *coercion_stmt_return(
   MuonCoreType *target_core_type = muon_type_cast(target, target_core_type);
   assert(target_core_type != NULL);
 
-  // const mu_instance_t *instance;
-  // if ((instance = mu_instance(
-  //          source_core_type->core, target_core_type->core, stmt->expr))
-  //     == NULL)
-  //   return NULL;
-  // inductor->instance[inductor->instance_length++] = instance;
-
   return &lambda_type->as_type;
 }
 
@@ -495,13 +471,6 @@ MUON_HINT(nonnull) static MuonType *datatype_stmt_return(
   return &result->as_type;
 }
 
-MUON_HINT(nonnull) static MuonNode *define_stmt_continue(
-    Inductor *inductor, MuonNode *node, MuonDefineStmt *next) {
-  // if (muon_scheme_initiate(inductor->engine) == NULL)
-  //   return NULL;
-  return node_continue(node, &next->as_node);
-}
-
 MUON_HINT(nonnull) static MuonType *define_stmt_return(
     Inductor *inductor, MuonDefineStmt *stmt) {
   return node_type(inductor, &stmt->expr->as_node);
@@ -517,10 +486,6 @@ MUON_HINT(nonnull) static MuonType *record_view_return(
 
   for (size_t i = 0; i < view->argc; i++)
     core_allocation->argv[i] = view->argv[i]->name;
-
-  /* qsort(&core_allocation->argv[j], view->argc - j, sizeof(mu_view_member_t),
-   */
-  /*     type_member_cmp); */
   // TODO: check for duplicates
 
   MuonRecordCore *core;
@@ -591,9 +556,6 @@ static MuonNode *on_continue(
 
     case IS_CONCRETE_NODE(MuonDatatypeStmt *datatype_stmt)
       return datatype_stmt_continue(inductor, node, datatype_stmt);
-
-    case IS_CONCRETE_NODE(MuonDefineStmt *define_stmt)
-      return define_stmt_continue(inductor, node, define_stmt);
 
     default:
       break;

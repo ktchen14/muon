@@ -1,15 +1,11 @@
 #include "induce.h"
 
 #include "common.h"
-#include "scheme.h"
 
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
-
-static Rule *retrieve_core_coercion(
-    Inductor *inductor, MuonCoreType *source, MuonCoreType *target, Rule *rule);
 
 Rule *type_restrain(
     Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason) {
@@ -56,7 +52,6 @@ Rule *type_restrain(
       if ((next = rule_insert(inductor, rule->source, target)) == NULL)
         return NULL;
       next->tag = INDIRECT_RULE;
-      next->center = source;
       next->reason = reason;
     }
 
@@ -91,7 +86,6 @@ Rule *type_restrain(
       if ((next = rule_insert(inductor, source, rule->target)) == NULL)
         return NULL;
       next->tag = INDIRECT_RULE;
-      next->center = target;
       next->reason = reason;
     }
 
@@ -133,7 +127,6 @@ Rule *type_restrain(
       if ((next = rule_insert(inductor, a_rule->source, target)) == NULL)
         return NULL;
       next->tag = INDIRECT_RULE;
-      next->center = source;
       next->reason = reason;
 
       RuleIterator jt = rule_iterator(inductor, (Attitude) {target, 1});
@@ -150,7 +143,6 @@ Rule *type_restrain(
             == NULL)
           return NULL;
         next->tag = INDIRECT_RULE;
-        next->center = source;
         next->reason = reason;
       }
     }
@@ -166,7 +158,6 @@ Rule *type_restrain(
       if ((next = rule_insert(inductor, source, b_rule->target)) == NULL)
         return NULL;
       next->tag = INDIRECT_RULE;
-      next->center = target;
       next->reason = reason;
 
       RuleIterator jt = rule_iterator(inductor, (Attitude) {source, 0});
@@ -183,7 +174,6 @@ Rule *type_restrain(
             == NULL)
           return NULL;
         next->tag = INDIRECT_RULE;
-        next->center = source;
         next->reason = reason;
       }
     }
@@ -191,19 +181,16 @@ Rule *type_restrain(
     return result;
   }
 
+  // TODO: compare a variable type against a nonimplicit type by its bounds
   if (source->tag == MUON_VARIABLE_TYPE || target->tag == MUON_VARIABLE_TYPE) {
-    inductor->tbd[inductor->tbd_length++] = result;
-    return result;
+    fprintf(stderr, "Unsupported: variable type in a nonimplicit comparison\n");
+    abort();
   }
 
-  if (source->tag == MUON_MEET_TYPE) {
-    inductor->tbd[inductor->tbd_length++] = result;
-    return result;
-  }
-
-  if (target->tag == MUON_JOIN_TYPE) {
-    inductor->tbd[inductor->tbd_length++] = result;
-    return result;
+  // TODO: defer a meet on the left or a join on the right
+  if (source->tag == MUON_MEET_TYPE || target->tag == MUON_JOIN_TYPE) {
+    fprintf(stderr, "Unsupported: meet on the left or join on the right\n");
+    abort();
   }
 
   MuonJoinType *join_type;
@@ -226,15 +213,10 @@ Rule *type_restrain(
     return result;
   }
 
-  MuonSchemeType *scheme_type;
-  if ((scheme_type = muon_type_cast(source, scheme_type)) != NULL) {
-    MuonType *instance;
-    if ((instance = scheme_instance(inductor, scheme_type)) == NULL)
-      return NULL;
-
-    if (type_restrain(inductor, instance, target, reason) == NULL)
-      return NULL;
-    return result;
+  // TODO: instantiation is syntactic (Inst and OptInst), never by subtyping
+  if (source->tag == MUON_SCHEME_TYPE) {
+    fprintf(stderr, "Unsupported: scheme type as a source\n");
+    abort();
   }
 
   MuonCoreType *core_source = muon_type_cast(source, core_source);
@@ -272,91 +254,4 @@ Rule *type_restrain(
   }
 
   return result;
-}
-
-Rule *type_validate(Inductor *inductor, Rule *rule) {
-  return rule;
-}
-
-Rule *type_assess(
-    Inductor *inductor, MuonType *restrict source, MuonType *restrict target) {
-  // If ∃⟨source ⇒ target⟩ then return the coercion on that edge
-  Rule *result;
-  if ((result = rule_search(inductor, source, target)) != NULL)
-    return result;
-
-  if (source->tag == MUON_SCHEME_TYPE || target->tag == MUON_SCHEME_TYPE) {
-    // If ∃⟨source ⇒ target⟩ then return the coercion on that edge
-    Rule *result;
-    if ((result = rule_search(inductor, source, target)) != NULL)
-      return result;
-
-    // Make ⟨source ⇒ target⟩ here in case of recursion
-    if ((result = rule_insert(inductor, source, target)) == NULL)
-      return NULL;
-    result->tag = REJECTED_RULE;
-    return result;
-  }
-  assert(source->tag != MUON_SCHEME_TYPE && target->tag != MUON_SCHEME_TYPE);
-
-  // Make ⟨source ⇒ target⟩ here in case of recursion
-  if ((result = rule_insert(inductor, source, target)) == NULL)
-    return NULL;
-
-  if (source->tag == MUON_CORE_TYPE && target->tag == MUON_CORE_TYPE) {
-    MuonCoreType *core_source = (MuonCoreType *) source;
-    MuonCoreType *core_target = (MuonCoreType *) target;
-
-    if ((result = retrieve_core_coercion(
-             inductor, core_source, core_target, result))
-        == NULL)
-      return NULL;
-    return result;
-  }
-
-  result->tag = REJECTED_RULE;
-  return result;
-}
-
-static Rule *retrieve_core_coercion(
-    Inductor *inductor,
-    MuonCoreType *source,
-    MuonCoreType *target,
-    Rule *rule) {
-  /* if (source_core->kind == MUON_INTEGER_CORE && target_core->kind ==
-   * MUON_RECORD_CORE) */
-  /*   return induce->id_coercion; */
-
-  /* if (source_core->kind == MUON_BOOLEAN_CORE && target_core->kind ==
-   * MUON_INTEGER_CORE) */
-  /*   return induce->id_coercion; */
-
-  if (source->core != target->core)
-    return rule->tag = REJECTED_RULE, rule;
-
-  MuonCore *core = source->core;
-
-  for (size_t i = 0; i < core_argc(core); i++) {
-    MuonCoreMember member = core_at(core, i);
-
-    MuonType *next_source = source->argv[member.i];
-    MuonType *next_target = target->argv[member.i];
-
-    if (member.variance) {
-      MuonType *t;
-      t = next_source;
-      next_source = next_target;
-      next_target = t;
-    }
-
-    Rule *next;
-    if ((next = type_assess(inductor, next_source, next_target)) == NULL)
-      return NULL;
-    if (next->tag == REJECTED_RULE) {
-      rule->tag = REJECTED_RULE;
-      break;
-    }
-  }
-
-  return rule;
 }
