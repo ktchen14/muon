@@ -89,6 +89,24 @@ MuonImplicitType *muon_implicit_type(
   return assign_type(engine, &result->as_type), result;
 }
 
+MuonInstanceType *muon_instance_type(
+    MuonEngine *engine, MuonSchemeType *scheme, MuonType *matter) {
+  assert(scheme == NULL || scheme->as_type.engine == engine);
+  assert(matter->engine == engine);
+
+  // Each instantiation site is distinct, so this isn't interned
+  struct MuonInstanceType *result;
+  if ((result = type_allocate(engine, sizeof(MuonInstanceType))) == NULL)
+    return NULL;
+  *result = (MuonInstanceType) {
+    .as_type = {.tag = MUON_INSTANCE_TYPE, .engine = engine, .scheme = scheme},
+    .matter = matter,
+  };
+
+  result->as_type.explicit = matter->explicit;
+  return assign_type(engine, &result->as_type), result;
+}
+
 MuonJoinType *muon_join_type(
     MuonEngine *engine, size_t argc, MuonType *const argv[/* argc */]) {
   struct MuonJoinType *result;
@@ -405,6 +423,14 @@ void (muon_type_debug)(MuonType *type, struct MuonTypeDebugArgs args) { //-
         debug(":%zu", scheme_type->as_type.id);
       break;
     }
+
+    case IS_CONCRETE_TYPE(MuonInstanceType *instance_type)
+      next_args.strength = 0;
+
+      debug("instance(");
+      (muon_type_debug)(instance_type->matter, next_args);
+      debug(")");
+      break;
 
     case IS_CONCRETE_TYPE(MuonJoinType *join_type)
       if (join_type->argc == 0) {

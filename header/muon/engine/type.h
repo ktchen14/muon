@@ -13,6 +13,7 @@
 #define MUON_EACH_TYPE(emit, ...) \
   emit(CoreType, core_type, CORE_TYPE __VA_OPT__(,) __VA_ARGS__) \
   emit(ImplicitType, implicit_type, IMPLICIT_TYPE __VA_OPT__(,) __VA_ARGS__) \
+  emit(InstanceType, instance_type, INSTANCE_TYPE __VA_OPT__(,) __VA_ARGS__) \
   emit(JoinType, join_type, JOIN_TYPE __VA_OPT__(,) __VA_ARGS__) \
   emit(MeetType, meet_type, MEET_TYPE __VA_OPT__(,) __VA_ARGS__) \
   emit(SchemeType, scheme_type, SCHEME_TYPE __VA_OPT__(,) __VA_ARGS__) \
@@ -61,6 +62,19 @@ typedef const struct MuonCoreType {
 typedef const struct MuonImplicitType {
   MUON_TYPE_HEADER;
 } MuonImplicitType;
+
+/**
+ * @brief An instantiation site, Instance(matter)
+ *
+ * A use-only type: it only ever appears as the target of a constraint, never as
+ * a source, a child of another type, or the type of an expression. When an atom
+ * S reaches it, S is instantiated if it's a scheme type, and the result
+ * restrained to the matter. The scheme in the header is the scope of the site.
+ */
+typedef const struct MuonInstanceType {
+  MUON_TYPE_HEADER;
+  MuonType *matter;
+} MuonInstanceType;
 
 /// A join type, e.g. α ⊔ β, or ⊥
 typedef const struct MuonJoinType {
@@ -135,6 +149,11 @@ MuonCoreType *muon_vector_type(MuonEngine *engine, MuonType *matter)
 /// Create an implicit type in the @a engine
 MuonImplicitType *muon_implicit_type(MuonEngine *engine, MuonSchemeType *scheme)
   MUON_HINT_SUFFIX(nonnull(1));
+
+/// Create an instantiation site, in the @a scheme, that restrains to @a matter
+MuonInstanceType *muon_instance_type(
+    MuonEngine *engine, MuonSchemeType *scheme, MuonType *matter)
+  MUON_HINT_SUFFIX(nonnull(1, 3));
 
 /// Create a join type in the @a engine
 MuonJoinType *muon_join_type(

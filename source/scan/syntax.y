@@ -74,6 +74,7 @@ typedef struct {
 %type <access_expr> access_expr
 %type <boolean_expr> boolean_expr
 %type <cast_expr> cast_expr
+%type <instance_expr> instance_expr
 %type <integer_expr> integer_expr
 %type <invoke_expr> invoke_expr
 %type <lambda_expr> lambda_expr
@@ -112,6 +113,7 @@ typedef struct {
 %nonassoc "lambda"
 %left ' '
 %nonassoc '.'
+%nonassoc '['
 
 %{
 #define YYLLOC_DEFAULT(result, argv, n) do { \
@@ -162,6 +164,7 @@ expr: '(' expr[matter] ')' { $$ = $matter; } // {{{1
   | access_expr  { $$ = &$access_expr->as_expr; }
   | boolean_expr { $$ = &$boolean_expr->as_expr; }
   | cast_expr    { $$ = &$cast_expr->as_expr; }
+  | instance_expr { $$ = &$instance_expr->as_expr; }
   | integer_expr { $$ = &$integer_expr->as_expr; }
   | invoke_expr  { $$ = &$invoke_expr->as_expr; }
   | lambda_expr  { $$ = &$lambda_expr->as_expr; }
@@ -181,6 +184,10 @@ boolean_expr: BOOLEAN_LITERAL {
 
 cast_expr: expr[matter] "∷" sign {
   $$ = muon_cast_expr(scan->engine, $sign, $matter);
+}
+
+instance_expr: expr[matter] '[' ']' {
+  $$ = muon_instance_expr(scan->engine, $matter);
 }
 
 integer_expr: INTEGER_LITERAL {

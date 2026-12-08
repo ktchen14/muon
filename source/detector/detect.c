@@ -237,6 +237,16 @@ detect_t *detect_node(detect_t *detect, MuonNode *root) {
           break;
         }
 
+        case IS_CONCRETE_NODE(MuonSchemeSign *scheme_sign) {
+          roster_t *next_roster;
+          if ((next_roster = roster_create(roster, 1, &scheme_sign->as_node))
+              == NULL)
+            return NULL;
+          roster = next_roster;
+          announce(roster, scheme_sign->argv[0]->name, &scheme_sign->argv[0]->as_node);
+          break;
+        }
+
         case IS_CONCRETE_NODE(MuonSequenceExpr *sequence_expr) {
           roster_t *next_roster;
           if ((next_roster = handle_sequence_expr(roster, sequence_expr))

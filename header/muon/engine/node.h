@@ -14,6 +14,7 @@
   emit(AccessExpr, access_expr, ACCESS_EXPR __VA_OPT__(,) __VA_ARGS__) \
   emit(BooleanExpr, boolean_expr, BOOLEAN_EXPR __VA_OPT__(,) __VA_ARGS__) \
   emit(CastExpr, cast_expr, CAST_EXPR __VA_OPT__(,) __VA_ARGS__) \
+  emit(InstanceExpr, instance_expr, INSTANCE_EXPR __VA_OPT__(,) __VA_ARGS__) \
   emit(IntegerExpr, integer_expr, INTEGER_EXPR __VA_OPT__(,) __VA_ARGS__) \
   emit(InvokeExpr, invoke_expr, INVOKE_EXPR __VA_OPT__(,) __VA_ARGS__) \
   emit(LambdaExpr, lambda_expr, LAMBDA_EXPR __VA_OPT__(,) __VA_ARGS__) \
@@ -274,6 +275,12 @@ typedef const struct MuonCastExpr {
   MuonExpr *matter;
 } MuonCastExpr;
 
+/// An explicit instantiation, e.g. matter[]
+typedef const struct MuonInstanceExpr {
+  MUON_EXPR_HEADER;
+  MuonExpr *matter;
+} MuonInstanceExpr;
+
 typedef const struct MuonIntegerExpr {
   MUON_EXPR_HEADER;
   uint64_t data;
@@ -509,6 +516,9 @@ MuonBooleanExpr *muon_boolean_expr(MuonEngine *engine, _Bool data)
 
 MuonCastExpr *muon_cast_expr(
     MuonEngine *engine, MuonSign *sign, MuonExpr *matter)
+  MUON_HINT_SUFFIX(nonnull);
+
+MuonInstanceExpr *muon_instance_expr(MuonEngine *engine, MuonExpr *matter)
   MUON_HINT_SUFFIX(nonnull);
 
 MuonIntegerExpr *muon_integer_expr(MuonEngine *engine, uint64_t data)

@@ -72,6 +72,18 @@ MuonCastExpr *muon_cast_expr(
   return assign_node(engine, &result->as_node), result;
 }
 
+MuonInstanceExpr *muon_instance_expr(MuonEngine *engine, MuonExpr *matter) {
+  assert(matter->as_node.engine == engine);
+
+  struct MuonInstanceExpr *result;
+  if ((result = node_allocate(engine, sizeof(MuonInstanceExpr))) == NULL)
+    return NULL;
+  *result = (MuonInstanceExpr) {
+    .as_expr.tag = MUON_INSTANCE_EXPR, .matter = matter
+  };
+  return assign_node(engine, &result->as_node), result;
+}
+
 MuonIntegerExpr *muon_integer_expr(MuonEngine *engine, uint64_t data) {
   struct MuonIntegerExpr *result;
   if ((result = node_allocate(engine, sizeof(MuonIntegerExpr))) == NULL)

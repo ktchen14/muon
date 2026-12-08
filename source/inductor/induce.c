@@ -1,6 +1,7 @@
 #include "induce.h"
 
 #include "common.h"
+#include "scheme.h"
 
 #include <assert.h>
 #include <errno.h>
@@ -18,6 +19,9 @@ Rule *type_restrain(
   // A scheme type shouldn't appear as a target unless we're dealing with a
   // higher ranked type, which we don't support at the moment
   assert(target->tag != MUON_SCHEME_TYPE);
+
+  // An instantiation site is a use: it's never a source
+  assert(source->tag != MUON_INSTANCE_TYPE);
 
   // Make ⟨source ⇒ target⟩ here in case of recursion
   if ((result = rule_insert(inductor, source, target)) == NULL)
@@ -213,9 +217,31 @@ Rule *type_restrain(
     return result;
   }
 
-  // TODO: instantiation is syntactic (Inst and OptInst), never by subtyping
+  // S <: Instance(T): if S is a scheme type then instantiate it to S′ and
+  // restrain S′ <: T where T is the matter. Otherwise S <: T, as M <: ∀a. M.
+  MuonInstanceType *instance_type;
+  if ((instance_type = muon_type_cast(target, instance_type)) != NULL) {
+    MuonType *next = source;
+
+    MuonSchemeType *scheme_type;
+    if ((scheme_type = muon_type_cast(source, scheme_type)) != NULL) {
+      MuonSchemeType *scope = instance_type->as_type.scheme;
+      if ((next = scheme_instance(inductor, scheme_type, scope)) == NULL)
+        return NULL;
+    }
+
+    if (next == instance_type->matter)
+      return result;
+    if (type_restrain(inductor, next, instance_type->matter, reason) == NULL)
+      return NULL;
+    return result;
+  }
+
+  // P <: M never holds for a scheme type P with variables
   if (source->tag == MUON_SCHEME_TYPE) {
-    fprintf(stderr, "Unsupported: scheme type as a source\n");
+    fprintf(stderr, "Type mismatch. A scheme type isn't a subtype of ");
+    muon_type_debug(target);
+    fprintf(stderr, "\n");
     abort();
   }
 

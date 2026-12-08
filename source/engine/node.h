@@ -131,6 +131,9 @@ static inline MuonNode *node_at(MuonNode *node, size_t i) {
         &cast_expr->sign->as_node, &cast_expr->matter->as_node, NULL
       }[i];
 
+    case IS_CONCRETE_NODE(MuonInstanceExpr *instance_expr)
+      return (MuonNode *[]) {&instance_expr->matter->as_node, NULL}[i];
+
     case IS_CONCRETE_NODE(MuonInvokeExpr *invoke_expr)
       return (MuonNode *[]) {
         &invoke_expr->operator->as_node, &invoke_expr->argument->as_node, NULL

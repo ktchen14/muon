@@ -14,6 +14,7 @@ target_sources(muon PRIVATE
   inductor/common.c
   inductor/induce.c
   inductor/node.c
+  inductor/scheme.c
 
   detector/detect.c
 
