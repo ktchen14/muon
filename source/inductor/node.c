@@ -32,7 +32,10 @@ MuonType *node_restrain(Inductor *inductor, MuonNode *node, MuonType *type) {
   MuonType *source = node_type(inductor, node);
   if (type_restrain(inductor, source, type, node) == NULL)
     return NULL;
-  return inductor->node[node->id].target = type;
+
+  const size_t *offset = &inductor->node_offset[node->tag];
+  assert(*offset + node->id < offset[1]);
+  return inductor->node[*offset + node->id].target = type;
 }
 
 /// @internal Called to continue into the @a node
