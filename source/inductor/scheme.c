@@ -208,7 +208,10 @@ static MuonType *substitute(
 }
 
 MuonType *scheme_instance(
-    Inductor *inductor, MuonSchemeType *scheme, MuonSchemeType *scope) {
+    Inductor *inductor,
+    MuonSchemeType *scheme,
+    MuonSchemeType *scope,
+    size_t rank) {
   MuonEngine *engine = inductor->engine;
 
   size_t length = as_engine(engine)->type_number;
@@ -240,7 +243,7 @@ MuonType *scheme_instance(
       MuonType *join;
       if ((join = substitute(inductor, substitution, variable->join)) == NULL)
         goto except;
-      if (type_restrain(inductor, join, argument, NULL) == NULL)
+      if (type_restrain(inductor, join, argument, rank, NULL) == NULL)
         goto except;
     }
 
@@ -248,7 +251,7 @@ MuonType *scheme_instance(
       MuonType *meet;
       if ((meet = substitute(inductor, substitution, variable->meet)) == NULL)
         goto except;
-      if (type_restrain(inductor, argument, meet, NULL) == NULL)
+      if (type_restrain(inductor, argument, meet, rank, NULL) == NULL)
         goto except;
     }
   }

@@ -40,7 +40,8 @@ MuonType *node_restrain(Inductor *inductor, MuonNode *node, MuonType *type) {
   assert(type->engine == inductor->engine);
 
   MuonType *source = node_type(inductor, node);
-  if (type_restrain(inductor, source, type, node) == NULL)
+  size_t rank = scheme_rank(inductor->open_scheme);
+  if (type_restrain(inductor, source, type, rank, node) == NULL)
     return NULL;
 
   const size_t *offset = &inductor->node_offset[node->tag];
@@ -251,7 +252,7 @@ MUON_HINT(nonnull) static const void *scheme_expr_next(
 
     // Open the body: the scheme becomes a scope, so it's ranked now
     struct MuonSchemeType *allocation = unlock_scheme_type(scheme_type);
-    assert(allocation->rank == SIZE_MAX);
+    assert(allocation->rank == SIZE_MAX && allocation->scheme == NULL);
     allocation->outer = inductor->open_scheme;
     allocation->rank = scheme_rank(inductor->open_scheme) + 1;
     inductor->open_scheme = scheme_type;
@@ -263,7 +264,7 @@ MUON_HINT(nonnull) static MuonType *scheme_expr_return(
     Inductor *inductor, MuonSchemeExpr *node) {
   MuonSchemeType *result = inductor->open_scheme;
 
-  // The body check is at the level of the body, so close it only afterward
+  // The body check is at the rank of the body, so close it only afterward
   if (node_restrain(inductor, &node->matter->as_node, result->matter) == NULL)
     return NULL;
 

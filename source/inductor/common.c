@@ -82,6 +82,7 @@ void (inductor_debug)( //-
     }
 
     debug("  Type%zu -> Type%zu [", source_type->id, target_type->id);
+    debug("label=\"%zu\",", edge.rank);
 
     if (edge.tag == INDIRECT_RULE)
       debug("color=gray,");

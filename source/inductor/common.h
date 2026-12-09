@@ -33,6 +33,10 @@ typedef struct {
 
   RuleTag tag;
 
+  /// The rank of the innermost scope that sees each path this edge summarizes,
+  /// or 0 for the static scope
+  size_t rank;
+
   MuonNode *reason; // optional
 } Rule;
 
@@ -57,7 +61,8 @@ struct Inductor {
   struct MuonSchemeType *sign_scheme;
 
   /**
-   * @brief The innermost scheme whose body is open, or NULL for the static scope
+   * @brief The innermost scheme whose body is open, or NULL for the static
+   * scope
    *
    * The schemes whose bodies are opened form a tree of scopes, and comparing
    * their ranks is safe because:
@@ -68,12 +73,12 @@ struct Inductor {
    * 3. The inductor relates two types only where it holds a reference to both,
    *    at the open scheme. It reaches a type by name (the open scheme or an
    *    ancestor, since a name's type is created where it's defined) or because
-   *    a scope it contains returned it (a descendant). Either way the type is on
-   *    a chain with the open scheme, and a returned type is seen from above,
+   *    a scope it contains returned it (a descendant). Either way the type is
+   * on a chain with the open scheme, and a returned type is seen from above,
    *    where its insides aren't visible. A composed edge takes the minimum of
    *    its parts.
    *
-   * So no comparison happens at a level that can see inside something it
+   * So no comparison happens at a rank that can see inside something it
    * shouldn't. Types from sibling scopes can meet, but only at a common
    * ancestor.
    */
@@ -114,7 +119,7 @@ typedef struct {
 }
 
 static inline Rule *rule_insert(
-    Inductor *inductor, MuonType *source, MuonType *target) {
+    Inductor *inductor, MuonType *source, MuonType *target, size_t rank) {
   if (inductor->rule_length >= inductor->rule_volume) {
     size_t volume = inductor->rule_volume;
     if (rare(__builtin_mul_overflow(volume, 2, &volume)))
@@ -136,6 +141,7 @@ static inline Rule *rule_insert(
   *result = (Rule) {
     .source = source,
     .target = target,
+    .rank = rank,
   };
   return result;
 }

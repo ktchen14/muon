@@ -8,8 +8,24 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/// Return the minimum of @a a and @a b
+[[gnu::const]] static inline size_t rank_min(size_t a, size_t b) {
+  return a < b ? a : b;
+}
+
+/// Return the rank of the scope of the implicit @a type
+[[gnu::nonnull, gnu::pure]] static inline size_t implicit_rank(MuonType *type) {
+  MuonImplicitType *implicit_type = muon_type_cast(type, implicit_type);
+  assert(implicit_type != NULL);
+  return scheme_rank(implicit_type->open_scheme);
+}
+
 Rule *type_restrain(
-    Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason) {
+    Inductor *inductor,
+    MuonType *source,
+    MuonType *target,
+    size_t rank,
+    MuonNode *reason) {
   assert(source != target);
 
   Rule *result;
@@ -24,11 +40,14 @@ Rule *type_restrain(
   assert(source->tag != MUON_INSTANCE_TYPE);
 
   // Make ⟨source ⇒ target⟩ here in case of recursion
-  if ((result = rule_insert(inductor, source, target)) == NULL)
+  if ((result = rule_insert(inductor, source, target, rank)) == NULL)
     return NULL;
   result->reason = reason;
 
   if (is_implicit_type(source) && !is_implicit_type(target)) {
+    // A path through the source is seen only where the source's scope is too
+    size_t middle = rank_min(rank, implicit_rank(source));
+
     // ∀(τ) | ∃⟨τ ⇒ source⟩ and τ isn't a implicit type, restrain τ ⇒ target
     RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
@@ -38,7 +57,8 @@ Rule *type_restrain(
       if (rule->source == target)
         continue;
 
-      if (type_restrain(inductor, rule->source, target, reason) == NULL)
+      size_t next = rank_min(middle, rule->rank);
+      if (type_restrain(inductor, rule->source, target, next, reason) == NULL)
         return NULL;
     }
 
@@ -53,7 +73,9 @@ Rule *type_restrain(
       if ((next = rule_search(inductor, rule->source, target)) != NULL)
         continue;
 
-      if ((next = rule_insert(inductor, rule->source, target)) == NULL)
+      size_t next_rank = rank_min(middle, rule->rank);
+      if ((next = rule_insert(inductor, rule->source, target, next_rank))
+          == NULL)
         return NULL;
       next->tag = INDIRECT_RULE;
       next->reason = reason;
@@ -63,6 +85,9 @@ Rule *type_restrain(
   }
 
   if (!is_implicit_type(source) && is_implicit_type(target)) {
+    // A path through the target is seen only where the target's scope is too
+    size_t middle = rank_min(rank, implicit_rank(target));
+
     // ∀(τ) | ∃⟨target ⇒ τ⟩ and τ isn't a implicit type, restrain source ⇒ τ
     RuleIterator it = rule_iterator(inductor, (Attitude) {target, 1});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
@@ -72,7 +97,8 @@ Rule *type_restrain(
       if (rule->target == source)
         continue;
 
-      if (type_restrain(inductor, source, rule->target, reason) == NULL)
+      size_t next = rank_min(middle, rule->rank);
+      if (type_restrain(inductor, source, rule->target, next, reason) == NULL)
         return NULL;
     }
 
@@ -87,7 +113,9 @@ Rule *type_restrain(
       if ((next = rule_search(inductor, source, rule->target)) != NULL)
         continue;
 
-      if ((next = rule_insert(inductor, source, rule->target)) == NULL)
+      size_t next_rank = rank_min(middle, rule->rank);
+      if ((next = rule_insert(inductor, source, rule->target, next_rank))
+          == NULL)
         return NULL;
       next->tag = INDIRECT_RULE;
       next->reason = reason;
@@ -98,6 +126,12 @@ Rule *type_restrain(
 
   if (is_implicit_type(source) && is_implicit_type(target)) {
     RuleIterator it, jt;
+
+    // A path through the source (or the target, or both) is seen only where
+    // that type's scope is too
+    size_t source_middle = rank_min(rank, implicit_rank(source));
+    size_t target_middle = rank_min(rank, implicit_rank(target));
+    size_t middle = rank_min(source_middle, target_middle);
 
     // ∀(α, β) | ∃⟨α ⇒ source⟩ ∧ ∃⟨target ⇒ β⟩ and α and β aren't variable
     // types, restrain α ⇒ β
@@ -114,7 +148,9 @@ Rule *type_restrain(
         if (a_rule->source == b_rule->target)
           continue;
 
-        if (type_restrain(inductor, a_rule->source, b_rule->target, reason)
+        size_t next = rank_min(middle, rank_min(a_rule->rank, b_rule->rank));
+        if (type_restrain(
+                inductor, a_rule->source, b_rule->target, next, reason)
             == NULL)
           return NULL;
       }
@@ -128,7 +164,9 @@ Rule *type_restrain(
       if ((next = rule_search(inductor, a_rule->source, target)) != NULL)
         continue;
 
-      if ((next = rule_insert(inductor, a_rule->source, target)) == NULL)
+      size_t next_rank = rank_min(source_middle, a_rule->rank);
+      if ((next = rule_insert(inductor, a_rule->source, target, next_rank))
+          == NULL)
         return NULL;
       next->tag = INDIRECT_RULE;
       next->reason = reason;
@@ -143,7 +181,10 @@ Rule *type_restrain(
             != NULL)
           continue;
 
-        if ((next = rule_insert(inductor, a_rule->source, b_rule->target))
+        size_t next_rank = rank_min(
+            middle, rank_min(a_rule->rank, b_rule->rank));
+        if ((next = rule_insert(
+                 inductor, a_rule->source, b_rule->target, next_rank))
             == NULL)
           return NULL;
         next->tag = INDIRECT_RULE;
@@ -159,7 +200,9 @@ Rule *type_restrain(
       if ((next = rule_search(inductor, source, b_rule->target)) != NULL)
         continue;
 
-      if ((next = rule_insert(inductor, source, b_rule->target)) == NULL)
+      size_t next_rank = rank_min(target_middle, b_rule->rank);
+      if ((next = rule_insert(inductor, source, b_rule->target, next_rank))
+          == NULL)
         return NULL;
       next->tag = INDIRECT_RULE;
       next->reason = reason;
@@ -174,7 +217,10 @@ Rule *type_restrain(
             != NULL)
           continue;
 
-        if ((next = rule_insert(inductor, a_rule->source, b_rule->target))
+        size_t next_rank = rank_min(
+            middle, rank_min(a_rule->rank, b_rule->rank));
+        if ((next = rule_insert(
+                 inductor, a_rule->source, b_rule->target, next_rank))
             == NULL)
           return NULL;
         next->tag = INDIRECT_RULE;
@@ -201,7 +247,7 @@ Rule *type_restrain(
   if ((join_type = muon_type_cast(source, join_type)) != NULL) {
     for (size_t i = 0; i < join_type->argc; i++) {
       MuonType *argument = join_type->argv[i];
-      if (type_restrain(inductor, argument, target, reason) == NULL)
+      if (type_restrain(inductor, argument, target, rank, reason) == NULL)
         return NULL;
     }
     return result;
@@ -211,7 +257,7 @@ Rule *type_restrain(
   if ((meet_type = muon_type_cast(target, meet_type)) != NULL) {
     for (size_t i = 0; i < meet_type->argc; i++) {
       MuonType *argument = meet_type->argv[i];
-      if (type_restrain(inductor, source, argument, reason) == NULL)
+      if (type_restrain(inductor, source, argument, rank, reason) == NULL)
         return NULL;
     }
     return result;
@@ -226,13 +272,14 @@ Rule *type_restrain(
     MuonSchemeType *scheme_type;
     if ((scheme_type = muon_type_cast(source, scheme_type)) != NULL) {
       MuonSchemeType *scope = instance_type->open_scheme;
-      if ((next = scheme_instance(inductor, scheme_type, scope)) == NULL)
+      if ((next = scheme_instance(inductor, scheme_type, scope, rank)) == NULL)
         return NULL;
     }
 
     if (next == instance_type->matter)
       return result;
-    if (type_restrain(inductor, next, instance_type->matter, reason) == NULL)
+    if (type_restrain(inductor, next, instance_type->matter, rank, reason)
+        == NULL)
       return NULL;
     return result;
   }
@@ -275,7 +322,7 @@ Rule *type_restrain(
     if (next_source == next_target)
       continue;
 
-    if (type_restrain(inductor, next_source, next_target, reason) == NULL)
+    if (type_restrain(inductor, next_source, next_target, rank, reason) == NULL)
       return NULL;
   }
 
