@@ -374,9 +374,37 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
     return 0;
   }
 
-  // TODO: compare a variable type against a nonimplicit type by its bounds
-  if (source->tag == MUON_VARIABLE_TYPE || target->tag == MUON_VARIABLE_TYPE) {
-    fprintf(stderr, "Unsupported: variable type in a nonimplicit comparison\n");
+  // A variable is read as its bounds, ub(V) on the left and lb(V) on the right,
+  // except against itself along a path that can see it: one whose rank is at
+  // least the rank of the scheme that binds it
+  MuonVariableType *source_variable = muon_type_cast(source, source_variable);
+  MuonVariableType *target_variable = muon_type_cast(target, target_variable);
+  if (source_variable != NULL || target_variable != NULL) {
+    if (source == target && scheme_rank(source_variable->scheme) <= rank)
+      return 0;
+
+    MuonType *next_source = source;
+    if (source_variable != NULL)
+      next_source = source_variable->meet;
+
+    MuonType *next_target = target;
+    if (target_variable != NULL)
+      next_target = target_variable->join;
+
+    return type_restrain(inductor, next_source, next_target, rank, reason);
+  }
+
+  // S <: ⊤ and ⊥ <: T always hold
+  if (is_object_type(target) || is_bottom_type(source))
+    return 0;
+
+  // Otherwise ⊤ <: T and S <: ⊥ never do
+  if (is_object_type(source) || is_bottom_type(target)) {
+    fprintf(stderr, "Type mismatch. Expected ");
+    muon_type_debug(target);
+    fprintf(stderr, " but got ");
+    muon_type_debug(source);
+    fprintf(stderr, "\n");
     abort();
   }
 

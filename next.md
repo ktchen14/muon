@@ -74,8 +74,8 @@ depending on section 3. Do 2 and 3 together if that's easier to test.
 
 ## 3. Variable decay
 
-1. Add `variable_visible(variable, rank)`:
-   `scheme_rank(variable->scheme) <= rank`.
+1. `V` is visible along an edge at `rank` if
+   `scheme_rank(V->scheme) <= rank`. Only `V <: V` asks, so compare inline.
 2. Replace the "Unsupported: variable type in a nonimplicit comparison" abort
    in `type_restrain` with, for an edge at `rank`:
    - `V <: V`: holds if `V` is visible; otherwise derive `ub(V) <: lb(V)`;
@@ -88,8 +88,9 @@ depending on section 3. Do 2 and 3 together if that's easier to test.
    join on the right" abort. An *empty* meet on the left against a non-`⊤`
    target, or an empty join on the right against a non-`⊥` source, is a type
    error, not unsupported: report it as a mismatch.
-4. Check: A passes (it reaches a visible `t <: t`); B and C pass; D and E
-   fail with a mismatch, not an abort.
+4. Check: A passes (it reaches a visible `t <: t`); B passes; D and E fail
+   with a mismatch, not an abort. C fails with `⊤ <: ⊥` until section 4: its
+   `id ⇒ Instance(T)` is at rank 0, so instantiation derives `u <: u` at 0.
 
 ## 4. Instantiation
 
