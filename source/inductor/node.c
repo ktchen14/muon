@@ -450,7 +450,7 @@ MUON_HINT(nonnull) static MuonType *scheme_sign_return(
   struct MuonSchemeType *allocation = inductor->sign_scheme;
 
   // Pop the sign
-  MuonSchemeType *parent = allocation->as_type.scheme;
+  MuonSchemeType *parent = allocation->scheme;
   inductor->sign_scheme = parent == NULL ? NULL : unlock_scheme_type(parent);
 
   allocation->matter = node_type(inductor, &sign->matter->as_node);

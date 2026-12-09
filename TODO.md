@@ -77,7 +77,7 @@ Variables are all the same `MuonVariableType`; nothing marks them.
 
 1. Look up the instantiation of `S` at this site, keyed by
    `(S, Instance(T))`. If there is none, instantiate `S`: create the fresh
-   variables at the site's scope (the `Instance(T)`'s `scheme`), since that's
+   variables at the site's scope (the `Instance(T)`'s `open_scheme`), since that's
    the scope the instantiation runs in, and substitute into the matter and the
    bounds. Store the result.
 2. The result is `matter′`, with substituted bounds `lb′` and `ub′`.

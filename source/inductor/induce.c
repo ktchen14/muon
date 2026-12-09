@@ -225,7 +225,7 @@ Rule *type_restrain(
 
     MuonSchemeType *scheme_type;
     if ((scheme_type = muon_type_cast(source, scheme_type)) != NULL) {
-      MuonSchemeType *scope = instance_type->as_type.scheme;
+      MuonSchemeType *scope = instance_type->open_scheme;
       if ((next = scheme_instance(inductor, scheme_type, scope)) == NULL)
         return NULL;
     }

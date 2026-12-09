@@ -157,7 +157,7 @@ static MuonType *substitute(
       // variables. Its parent becomes the image of its parent, or NULL if that
       // was the scheme being instantiated, which has no image.
       // TODO: rebuild it only if something inside it changes
-      MuonSchemeType *parent = scheme_type->as_type.scheme;
+      MuonSchemeType *parent = scheme_type->scheme;
       if (parent == substitution->source)
         parent = NULL;
       else if ((parent = scheme_image(substitution, parent)) == NULL) {

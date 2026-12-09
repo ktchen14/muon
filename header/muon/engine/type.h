@@ -47,7 +47,6 @@ typedef const struct MuonType {
   _Bool explicit : 1;
   const MuonEngine *engine;
   size_t id;
-  MuonSchemeType *scheme;
 } MuonType;
 
 /// The header that each MuonType subtype must have
@@ -61,6 +60,9 @@ typedef const struct MuonCoreType {
 
 typedef const struct MuonImplicitType {
   MUON_TYPE_HEADER;
+
+  /// The scheme whose body was open where this was created, or NULL if none was
+  MuonSchemeType *open_scheme;
 } MuonImplicitType;
 
 /**
@@ -69,10 +71,14 @@ typedef const struct MuonImplicitType {
  * A use-only type: it only ever appears as the target of a constraint, never as
  * a source, a child of another type, or the type of an expression. When an atom
  * S reaches it, S is instantiated if it's a scheme type, and the result
- * restrained to the matter. The scheme in the header is the scope of the site.
+ * restrained to the matter.
  */
 typedef const struct MuonInstanceType {
   MUON_TYPE_HEADER;
+
+  /// The scheme whose body was open at the site, or NULL if none was
+  MuonSchemeType *open_scheme;
+
   MuonType *matter;
 } MuonInstanceType;
 
@@ -93,11 +99,12 @@ typedef const struct MuonMeetType {
 /**
  * @brief A scheme type, ∀(a, b, … in matter)
  *
- * The scheme in the header is the scheme of the sign this one is nested in, or
- * NULL if none is.
  */
 typedef const struct MuonSchemeType {
   MUON_TYPE_HEADER;
+
+  /// The scheme of the sign this one is nested in, or NULL if none is
+  MuonSchemeType *scheme;
 
   /// The rank of this scheme as a scope: one more than the rank of the scope
   /// its body is opened in (a NULL scope has rank 0), or SIZE_MAX if its body
@@ -114,6 +121,10 @@ typedef const struct MuonSchemeType {
 
 typedef const struct MuonVariableType {
   MUON_TYPE_HEADER;
+
+  /// The scheme that binds this variable
+  MuonSchemeType *scheme;
+
   MuonName *name;
   MuonType *join;
   MuonType *meet;
@@ -160,13 +171,15 @@ MuonCoreType *muon_lambda_type(
 MuonCoreType *muon_vector_type(MuonEngine *engine, MuonType *matter)
   MUON_HINT_SUFFIX(nonnull);
 
-/// Create an implicit type in the @a engine
-MuonImplicitType *muon_implicit_type(MuonEngine *engine, MuonSchemeType *scheme)
+/// Create an implicit type, in the @a open_scheme, in the @a engine
+MuonImplicitType *muon_implicit_type(
+    MuonEngine *engine, MuonSchemeType *open_scheme)
   MUON_HINT_SUFFIX(nonnull(1));
 
-/// Create an instantiation site, in the @a scheme, that restrains to @a matter
+/// Create an instantiation site, in the @a open_scheme, that restrains to
+/// @a matter
 MuonInstanceType *muon_instance_type(
-    MuonEngine *engine, MuonSchemeType *scheme, MuonType *matter)
+    MuonEngine *engine, MuonSchemeType *open_scheme, MuonType *matter)
   MUON_HINT_SUFFIX(nonnull(1, 3));
 
 /// Create a join type in the @a engine

@@ -77,19 +77,20 @@ MuonCoreType *muon_vector_type(MuonEngine *engine, MuonType *matter) {
 }
 
 MuonImplicitType *muon_implicit_type(
-    MuonEngine *engine, MuonSchemeType *scheme) {
+    MuonEngine *engine, MuonSchemeType *open_scheme) {
   struct MuonImplicitType *result;
   if ((result = type_allocate(engine, sizeof(MuonImplicitType))) == NULL)
     return NULL;
   *result = (MuonImplicitType) {
-    .as_type = {.tag = MUON_IMPLICIT_TYPE, .engine = engine, .scheme = scheme}
+    .as_type = {.tag = MUON_IMPLICIT_TYPE, .engine = engine},
+    .open_scheme = open_scheme,
   };
   return assign_type(engine, &result->as_type), result;
 }
 
 MuonInstanceType *muon_instance_type(
-    MuonEngine *engine, MuonSchemeType *scheme, MuonType *matter) {
-  assert(scheme == NULL || scheme->as_type.engine == engine);
+    MuonEngine *engine, MuonSchemeType *open_scheme, MuonType *matter) {
+  assert(open_scheme == NULL || open_scheme->as_type.engine == engine);
   assert(matter->engine == engine);
 
   // Each instantiation site is distinct, so this isn't interned
@@ -97,7 +98,8 @@ MuonInstanceType *muon_instance_type(
   if ((result = type_allocate(engine, sizeof(MuonInstanceType))) == NULL)
     return NULL;
   *result = (MuonInstanceType) {
-    .as_type = {.tag = MUON_INSTANCE_TYPE, .engine = engine, .scheme = scheme},
+    .as_type = {.tag = MUON_INSTANCE_TYPE, .engine = engine},
+    .open_scheme = open_scheme,
     .matter = matter,
   };
 
@@ -140,7 +142,8 @@ MuonVariableType *muon_variable_type(
   if ((result = type_allocate(engine, sizeof(MuonVariableType))) == NULL)
     return NULL;
   *result = (MuonVariableType) {
-    .as_type = {.tag = MUON_VARIABLE_TYPE, .engine = engine, .scheme = scheme},
+    .as_type = {.tag = MUON_VARIABLE_TYPE, .engine = engine},
+    .scheme = scheme,
     .name = name,
     .join = join,
     .meet = meet,
@@ -317,7 +320,8 @@ struct MuonSchemeType *scheme_type_allocate(
   if ((result = type_allocate(engine, size)) == NULL)
     return NULL;
   *result = (MuonSchemeType) {
-    .as_type = {.tag = MUON_SCHEME_TYPE, .engine = engine, .scheme = scheme},
+    .as_type = {.tag = MUON_SCHEME_TYPE, .engine = engine},
+    .scheme = scheme,
     .rank = SIZE_MAX,
     .argc = argc,
   };
@@ -403,7 +407,7 @@ void (muon_type_debug)(MuonType *type, struct MuonTypeDebugArgs args) { //-
       debug("#%zu", implicit_type->as_type.id);
 
       MuonSchemeType *scheme_type;
-      if ((scheme_type = implicit_type->as_type.scheme) != NULL)
+      if ((scheme_type = implicit_type->open_scheme) != NULL)
         debug(":%zu", scheme_type->as_type.id);
       break;
     }
