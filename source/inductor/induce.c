@@ -20,6 +20,9 @@
   return scheme_rank(implicit_type->open_scheme);
 }
 
+// NOLINTNEXTLINE(misc-no-recursion)
+static int rule_derive(Inductor *inductor, Rule *rule);
+
 Rule *type_restrain(
     Inductor *inductor,
     MuonType *source,
@@ -28,9 +31,33 @@ Rule *type_restrain(
     MuonNode *reason) {
   assert(source != target);
 
-  Rule *result;
-  if ((result = rule_search(inductor, source, target)) != NULL)
-    return result;
+  Rule *rule;
+  if ((rule = rule_search(inductor, source, target)) != NULL) {
+    // An edge's rank is the minimum over its paths, so only a lower rank adds
+    // anything to it
+    if (rule->rank <= rank)
+      return rule;
+    rule->rank = rank;
+  } else {
+    // Make ⟨source ⇒ target⟩ before deriving from it in case of recursion
+    if ((rule = rule_insert(inductor, source, target, rank)) == NULL)
+      return NULL;
+    rule->reason = reason;
+  }
+
+  if (rule_derive(inductor, rule) == -1)
+    return NULL;
+  return rule;
+}
+
+/// Derive everything the @a rule implies, along a path of its rank, and return
+/// 0 (or -1 on error)
+// NOLINTNEXTLINE(misc-no-recursion)
+static int rule_derive(Inductor *inductor, Rule *rule) {
+  MuonType *source = rule->source;
+  MuonType *target = rule->target;
+  size_t rank = rule->rank;
+  MuonNode *reason = rule->reason;
 
   // A scheme type shouldn't appear as a target unless we're dealing with a
   // higher ranked type, which we don't support at the moment
@@ -38,11 +65,6 @@ Rule *type_restrain(
 
   // An instantiation site is a use: it's never a source
   assert(source->tag != MUON_INSTANCE_TYPE);
-
-  // Make ⟨source ⇒ target⟩ here in case of recursion
-  if ((result = rule_insert(inductor, source, target, rank)) == NULL)
-    return NULL;
-  result->reason = reason;
 
   if (is_implicit_type(source) && !is_implicit_type(target)) {
     // A path through the source is seen only where the source's scope is too
@@ -59,7 +81,7 @@ Rule *type_restrain(
 
       size_t next = rank_min(middle, rule->rank);
       if (type_restrain(inductor, rule->source, target, next, reason) == NULL)
-        return NULL;
+        return -1;
     }
 
     // ∀(τ) | ∃⟨τ ⇒ source⟩ and τ is a implicit type, create ⟨τ ⇒ target⟩ to
@@ -76,12 +98,12 @@ Rule *type_restrain(
       size_t next_rank = rank_min(middle, rule->rank);
       if ((next = rule_insert(inductor, rule->source, target, next_rank))
           == NULL)
-        return NULL;
+        return -1;
       next->tag = INDIRECT_RULE;
       next->reason = reason;
     }
 
-    return result;
+    return 0;
   }
 
   if (!is_implicit_type(source) && is_implicit_type(target)) {
@@ -99,7 +121,7 @@ Rule *type_restrain(
 
       size_t next = rank_min(middle, rule->rank);
       if (type_restrain(inductor, source, rule->target, next, reason) == NULL)
-        return NULL;
+        return -1;
     }
 
     // ∀(τ) | ∃⟨target ⇒ τ⟩ and τ is a implicit type, create ⟨source ⇒ τ⟩ to
@@ -116,12 +138,12 @@ Rule *type_restrain(
       size_t next_rank = rank_min(middle, rule->rank);
       if ((next = rule_insert(inductor, source, rule->target, next_rank))
           == NULL)
-        return NULL;
+        return -1;
       next->tag = INDIRECT_RULE;
       next->reason = reason;
     }
 
-    return result;
+    return 0;
   }
 
   if (is_implicit_type(source) && is_implicit_type(target)) {
@@ -152,7 +174,7 @@ Rule *type_restrain(
         if (type_restrain(
                 inductor, a_rule->source, b_rule->target, next, reason)
             == NULL)
-          return NULL;
+          return -1;
       }
     }
 
@@ -167,7 +189,7 @@ Rule *type_restrain(
       size_t next_rank = rank_min(source_middle, a_rule->rank);
       if ((next = rule_insert(inductor, a_rule->source, target, next_rank))
           == NULL)
-        return NULL;
+        return -1;
       next->tag = INDIRECT_RULE;
       next->reason = reason;
 
@@ -186,7 +208,7 @@ Rule *type_restrain(
         if ((next = rule_insert(
                  inductor, a_rule->source, b_rule->target, next_rank))
             == NULL)
-          return NULL;
+          return -1;
         next->tag = INDIRECT_RULE;
         next->reason = reason;
       }
@@ -203,7 +225,7 @@ Rule *type_restrain(
       size_t next_rank = rank_min(target_middle, b_rule->rank);
       if ((next = rule_insert(inductor, source, b_rule->target, next_rank))
           == NULL)
-        return NULL;
+        return -1;
       next->tag = INDIRECT_RULE;
       next->reason = reason;
 
@@ -222,13 +244,13 @@ Rule *type_restrain(
         if ((next = rule_insert(
                  inductor, a_rule->source, b_rule->target, next_rank))
             == NULL)
-          return NULL;
+          return -1;
         next->tag = INDIRECT_RULE;
         next->reason = reason;
       }
     }
 
-    return result;
+    return 0;
   }
 
   // TODO: compare a variable type against a nonimplicit type by its bounds
@@ -248,9 +270,9 @@ Rule *type_restrain(
     for (size_t i = 0; i < join_type->argc; i++) {
       MuonType *argument = join_type->argv[i];
       if (type_restrain(inductor, argument, target, rank, reason) == NULL)
-        return NULL;
+        return -1;
     }
-    return result;
+    return 0;
   }
 
   MuonMeetType *meet_type;
@@ -258,9 +280,9 @@ Rule *type_restrain(
     for (size_t i = 0; i < meet_type->argc; i++) {
       MuonType *argument = meet_type->argv[i];
       if (type_restrain(inductor, source, argument, rank, reason) == NULL)
-        return NULL;
+        return -1;
     }
-    return result;
+    return 0;
   }
 
   // S <: Instance(T): if S is a scheme type then instantiate it to S′ and
@@ -273,15 +295,15 @@ Rule *type_restrain(
     if ((scheme_type = muon_type_cast(source, scheme_type)) != NULL) {
       MuonSchemeType *scope = instance_type->open_scheme;
       if ((next = scheme_instance(inductor, scheme_type, scope, rank)) == NULL)
-        return NULL;
+        return -1;
     }
 
     if (next == instance_type->matter)
-      return result;
+      return 0;
     if (type_restrain(inductor, next, instance_type->matter, rank, reason)
         == NULL)
-      return NULL;
-    return result;
+      return -1;
+    return 0;
   }
 
   // P <: M never holds for a scheme type P with variables
@@ -323,8 +345,8 @@ Rule *type_restrain(
       continue;
 
     if (type_restrain(inductor, next_source, next_target, rank, reason) == NULL)
-      return NULL;
+      return -1;
   }
 
-  return result;
+  return 0;
 }

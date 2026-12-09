@@ -9,7 +9,9 @@
 /**
  * @brief Restrain @a source <: @a target along a path of the @a rank
  *
- * The @a rank is the rank of the innermost scope that sees the whole path.
+ * The @a rank is the rank of the innermost scope that sees the whole path. An
+ * edge at the same or a lower rank already holds this. An edge at a higher
+ * rank is lowered to the @a rank, and everything it implies is derived again.
  */
 Rule *type_restrain(
     Inductor *inductor,

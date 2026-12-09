@@ -118,6 +118,14 @@ typedef struct {
   return NULL;
 }
 
+/**
+ * @brief Insert the edge ⟨@a source ⇒ @a target⟩ of the @a rank and return it
+ *
+ * The inductor assumes that an edge never moves once it's inserted, and holds
+ * pointers to edges across insertions. That doesn't hold yet: this grows the
+ * edge array with realloc. We'll make it stable later by allocating each edge
+ * from an arena, separate from the structure that finds edges.
+ */
 static inline Rule *rule_insert(
     Inductor *inductor, MuonType *source, MuonType *target, size_t rank) {
   if (inductor->rule_length >= inductor->rule_volume) {

@@ -14,7 +14,9 @@ MuonInductor *muon_induce_initialize(
     const MuonModule *module) {
   assert(detect_result(detect)->engine == opaque);
 
-  size_t universe_volume = 1000;
+  // Start big enough that the edge array never grows: the inductor assumes an
+  // edge never moves once it's inserted (see rule_insert)
+  size_t universe_volume = 1 << 16;
   Rule *universe_data;
   if ((universe_data = malloc(sizeof(Rule[universe_volume]))) == NULL)
     return NULL;
