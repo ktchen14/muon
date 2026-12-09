@@ -8,11 +8,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/// Return the minimum of @a a and @a b
-[[gnu::const]] static inline size_t rank_min(size_t a, size_t b) {
-  return a < b ? a : b;
-}
-
 /// Return the rank of the scope of the implicit @a type
 [[gnu::nonnull, gnu::pure]] static inline size_t implicit_rank(MuonType *type) {
   MuonImplicitType *implicit_type = muon_type_cast(type, implicit_type);
@@ -65,8 +60,8 @@ int type_restrain(
         for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
           MuonType *a_type = a_rule->source;
           MuonType *b_type = b_rule->target;
-          size_t next_rank = rank_min(
-              middle, rank_min(a_rule->rank, b_rule->rank));
+          size_t next_rank = minimum(
+              middle, minimum(a_rule->rank, b_rule->rank));
 
           // Restrain α ⇒ β if neither is an implicit type, or if α is β (which
           // lowers an implicit α)
@@ -141,7 +136,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
 
   if (is_implicit_type(source) && !is_implicit_type(target)) {
     // A path through the source is seen only where the source's scope is too
-    size_t middle = rank_min(rank, implicit_rank(source));
+    size_t middle = minimum(rank, implicit_rank(source));
 
     // ∀(τ) | ∃⟨τ ⇒ source⟩ and τ isn't a implicit type, restrain τ ⇒ target
     RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
@@ -149,7 +144,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
       if (is_implicit_type(rule->source))
         continue;
 
-      size_t next = rank_min(middle, rule->rank);
+      size_t next = minimum(middle, rule->rank);
       if (type_restrain(inductor, rule->source, target, next, reason) == -1)
         return -1;
     }
@@ -161,7 +156,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
       if (!is_implicit_type(rule->source))
         continue;
 
-      size_t next_rank = rank_min(middle, rule->rank);
+      size_t next_rank = minimum(middle, rule->rank);
 
       Rule *next;
       if ((next = rule_search(inductor, rule->source, target)) != NULL) {
@@ -182,7 +177,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
 
   if (!is_implicit_type(source) && is_implicit_type(target)) {
     // A path through the target is seen only where the target's scope is too
-    size_t middle = rank_min(rank, implicit_rank(target));
+    size_t middle = minimum(rank, implicit_rank(target));
 
     // ∀(τ) | ∃⟨target ⇒ τ⟩ and τ isn't a implicit type, restrain source ⇒ τ
     RuleIterator it = rule_iterator(inductor, (Attitude) {target, 1});
@@ -190,7 +185,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
       if (is_implicit_type(rule->target))
         continue;
 
-      size_t next = rank_min(middle, rule->rank);
+      size_t next = minimum(middle, rule->rank);
       if (type_restrain(inductor, source, rule->target, next, reason) == -1)
         return -1;
     }
@@ -202,7 +197,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
       if (!is_implicit_type(rule->target))
         continue;
 
-      size_t next_rank = rank_min(middle, rule->rank);
+      size_t next_rank = minimum(middle, rule->rank);
 
       Rule *next;
       if ((next = rule_search(inductor, source, rule->target)) != NULL) {
@@ -226,9 +221,9 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
 
     // A path through the source (or the target, or both) is seen only where
     // that type's scope is too
-    size_t source_middle = rank_min(rank, implicit_rank(source));
-    size_t target_middle = rank_min(rank, implicit_rank(target));
-    size_t middle = rank_min(source_middle, target_middle);
+    size_t source_middle = minimum(rank, implicit_rank(source));
+    size_t target_middle = minimum(rank, implicit_rank(target));
+    size_t middle = minimum(source_middle, target_middle);
 
     // ∀(α, β) | ∃⟨α ⇒ source⟩ ∧ ∃⟨target ⇒ β⟩ and α and β aren't variable
     // types, restrain α ⇒ β
@@ -242,7 +237,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
         if (is_implicit_type(b_rule->target))
           continue;
 
-        size_t next = rank_min(middle, rank_min(a_rule->rank, b_rule->rank));
+        size_t next = minimum(middle, minimum(a_rule->rank, b_rule->rank));
         if (type_restrain(
                 inductor, a_rule->source, b_rule->target, next, reason)
             == -1)
@@ -254,7 +249,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
     // transitive closure of α
     it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
-      size_t next_rank = rank_min(source_middle, a_rule->rank);
+      size_t next_rank = minimum(source_middle, a_rule->rank);
 
       // Through a cycle, the closure reaches ξ ⇒ ξ: lower ξ instead
       if (a_rule->source == target) {
@@ -283,8 +278,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
         if (!is_implicit_type(b_rule->target))
           continue;
 
-        size_t next_rank = rank_min(
-            middle, rank_min(a_rule->rank, b_rule->rank));
+        size_t next_rank = minimum(middle, minimum(a_rule->rank, b_rule->rank));
 
         if (a_rule->source == b_rule->target) {
           if (type_restrain(
@@ -315,7 +309,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
     // transitive closure of β
     jt = rule_iterator(inductor, (Attitude) {target, 1});
     for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
-      size_t next_rank = rank_min(target_middle, b_rule->rank);
+      size_t next_rank = minimum(target_middle, b_rule->rank);
 
       if (b_rule->target == source) {
         if (type_restrain(inductor, source, source, next_rank, reason) == -1)
@@ -343,8 +337,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
         if (!is_implicit_type(a_rule->source))
           continue;
 
-        size_t next_rank = rank_min(
-            middle, rank_min(a_rule->rank, b_rule->rank));
+        size_t next_rank = minimum(middle, minimum(a_rule->rank, b_rule->rank));
 
         if (a_rule->source == b_rule->target) {
           if (type_restrain(
