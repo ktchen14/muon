@@ -91,16 +91,20 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
       if (!is_implicit_type(rule->source))
         continue;
 
-      Rule *next;
-      if ((next = rule_search(inductor, rule->source, target)) != NULL)
-        continue;
-
       size_t next_rank = rank_min(middle, rule->rank);
-      if ((next = rule_insert(inductor, rule->source, target, next_rank))
-          == NULL)
-        return -1;
-      next->tag = INDIRECT_RULE;
-      next->reason = reason;
+
+      Rule *next;
+      if ((next = rule_search(inductor, rule->source, target)) != NULL) {
+        if (next->rank <= next_rank)
+          continue;
+        next->rank = next_rank;
+      } else {
+        if ((next = rule_insert(inductor, rule->source, target, next_rank))
+            == NULL)
+          return -1;
+        next->tag = INDIRECT_RULE;
+        next->reason = reason;
+      }
     }
 
     return 0;
@@ -131,16 +135,20 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
       if (!is_implicit_type(rule->target))
         continue;
 
-      Rule *next;
-      if ((next = rule_search(inductor, source, rule->target)) != NULL)
-        continue;
-
       size_t next_rank = rank_min(middle, rule->rank);
-      if ((next = rule_insert(inductor, source, rule->target, next_rank))
-          == NULL)
-        return -1;
-      next->tag = INDIRECT_RULE;
-      next->reason = reason;
+
+      Rule *next;
+      if ((next = rule_search(inductor, source, rule->target)) != NULL) {
+        if (next->rank <= next_rank)
+          continue;
+        next->rank = next_rank;
+      } else {
+        if ((next = rule_insert(inductor, source, rule->target, next_rank))
+            == NULL)
+          return -1;
+        next->tag = INDIRECT_RULE;
+        next->reason = reason;
+      }
     }
 
     return 0;
@@ -182,35 +190,45 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
     // transitive closure of α
     it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
-      Rule *next;
-      if ((next = rule_search(inductor, a_rule->source, target)) != NULL)
-        continue;
-
       size_t next_rank = rank_min(source_middle, a_rule->rank);
-      if ((next = rule_insert(inductor, a_rule->source, target, next_rank))
-          == NULL)
-        return -1;
-      next->tag = INDIRECT_RULE;
-      next->reason = reason;
+
+      Rule *next;
+      if ((next = rule_search(inductor, a_rule->source, target)) != NULL) {
+        // A lowered edge was composed at its old rank: compose through it
+        // again below
+        if (next->rank <= next_rank)
+          continue;
+        next->rank = next_rank;
+      } else {
+        if ((next = rule_insert(inductor, a_rule->source, target, next_rank))
+            == NULL)
+          return -1;
+        next->tag = INDIRECT_RULE;
+        next->reason = reason;
+      }
 
       RuleIterator jt = rule_iterator(inductor, (Attitude) {target, 1});
       for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
         if (!is_implicit_type(b_rule->target))
           continue;
 
-        Rule *next;
-        if ((next = rule_search(inductor, a_rule->source, b_rule->target))
-            != NULL)
-          continue;
-
         size_t next_rank = rank_min(
             middle, rank_min(a_rule->rank, b_rule->rank));
-        if ((next = rule_insert(
-                 inductor, a_rule->source, b_rule->target, next_rank))
-            == NULL)
-          return -1;
-        next->tag = INDIRECT_RULE;
-        next->reason = reason;
+
+        Rule *next;
+        if ((next = rule_search(inductor, a_rule->source, b_rule->target))
+            != NULL) {
+          if (next->rank <= next_rank)
+            continue;
+          next->rank = next_rank;
+        } else {
+          if ((next = rule_insert(
+                   inductor, a_rule->source, b_rule->target, next_rank))
+              == NULL)
+            return -1;
+          next->tag = INDIRECT_RULE;
+          next->reason = reason;
+        }
       }
     }
 
@@ -218,35 +236,45 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
     // transitive closure of β
     jt = rule_iterator(inductor, (Attitude) {target, 1});
     for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
-      Rule *next;
-      if ((next = rule_search(inductor, source, b_rule->target)) != NULL)
-        continue;
-
       size_t next_rank = rank_min(target_middle, b_rule->rank);
-      if ((next = rule_insert(inductor, source, b_rule->target, next_rank))
-          == NULL)
-        return -1;
-      next->tag = INDIRECT_RULE;
-      next->reason = reason;
+
+      Rule *next;
+      if ((next = rule_search(inductor, source, b_rule->target)) != NULL) {
+        // A lowered edge was composed at its old rank: compose through it
+        // again below
+        if (next->rank <= next_rank)
+          continue;
+        next->rank = next_rank;
+      } else {
+        if ((next = rule_insert(inductor, source, b_rule->target, next_rank))
+            == NULL)
+          return -1;
+        next->tag = INDIRECT_RULE;
+        next->reason = reason;
+      }
 
       RuleIterator jt = rule_iterator(inductor, (Attitude) {source, 0});
       for (const Rule *a_rule; (a_rule = rule_next(&jt)) != NULL;) {
         if (!is_implicit_type(a_rule->source))
           continue;
 
-        Rule *next;
-        if ((next = rule_search(inductor, a_rule->source, b_rule->target))
-            != NULL)
-          continue;
-
         size_t next_rank = rank_min(
             middle, rank_min(a_rule->rank, b_rule->rank));
-        if ((next = rule_insert(
-                 inductor, a_rule->source, b_rule->target, next_rank))
-            == NULL)
-          return -1;
-        next->tag = INDIRECT_RULE;
-        next->reason = reason;
+
+        Rule *next;
+        if ((next = rule_search(inductor, a_rule->source, b_rule->target))
+            != NULL) {
+          if (next->rank <= next_rank)
+            continue;
+          next->rank = next_rank;
+        } else {
+          if ((next = rule_insert(
+                   inductor, a_rule->source, b_rule->target, next_rank))
+              == NULL)
+            return -1;
+          next->tag = INDIRECT_RULE;
+          next->reason = reason;
+        }
       }
     }
 

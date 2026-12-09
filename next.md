@@ -36,9 +36,11 @@ once either exists.
      (the three implicit cases, decomposition, instantiation), reading the
      rank from `rule->rank`.
 2. The closure's direct `rule_insert` calls (the `INDIRECT_RULE` edges) go
-   through the same lookup-lower-insert step, and a lowered `INDIRECT_RULE`
-   is derived again too: compositions already made through it used the old
-   rank.
+   through the same lookup-lower-insert step, but a lowered one isn't derived
+   again. The closure is transitively complete, so the compositions through a
+   lowered edge are among the ones the current pass is making. The one change:
+   where an existing edge used to skip the inner loop that composes through
+   it, a lowered one runs it.
 3. Termination: an edge's rank only goes down, and ranks are finite, so each
    edge is derived at most once per rank.
 4. Check: A–C unchanged; on a program where the same pair is reached at two
