@@ -10,6 +10,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/// Return the rank of the @a scheme as a scope, where a NULL scope has rank 0
+[[gnu::pure]] static inline size_t scheme_rank(MuonSchemeType *scheme) {
+  return scheme == NULL ? 0 : scheme->rank;
+}
+
 /// A type and charge
 typedef struct {
   MuonType *type; _Bool charge; //-

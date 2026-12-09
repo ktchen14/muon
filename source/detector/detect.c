@@ -243,7 +243,10 @@ detect_t *detect_node(detect_t *detect, MuonNode *root) {
               == NULL)
             return NULL;
           roster = next_roster;
-          announce(roster, scheme_sign->argv[0]->name, &scheme_sign->argv[0]->as_node);
+          announce(
+              roster,
+              scheme_sign->argv[0]->name,
+              &scheme_sign->argv[0]->as_node);
           break;
         }
 

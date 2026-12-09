@@ -7,6 +7,7 @@
 
 #include <assert.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 
 /// Return the source type of the @a node in the @a inductor
@@ -14,6 +15,15 @@
 static inline MuonType *node_type(const Inductor *inductor, MuonNode *node) {
   MuonType *result = node_source_type(inductor, node);
   return assert(result != NULL), result;
+}
+
+/// Return the mutable allocation of the @a scheme
+static inline struct MuonSchemeType *unlock_scheme_type(
+    MuonSchemeType *scheme) {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-qual"
+  return (struct MuonSchemeType *) scheme;
+#pragma GCC diagnostic pop
 }
 
 /**
@@ -82,7 +92,8 @@ MUON_HINT(nonnull) static MuonType *access_expr_return(
     return NULL;
 
   MuonImplicitType *implicit_type;
-  if ((implicit_type = muon_implicit_type(engine, inductor->scheme)) == NULL)
+  if ((implicit_type = muon_implicit_type(engine, inductor->open_scheme))
+      == NULL)
     return NULL;
 
   MuonType *type_argv[] = {&implicit_type->as_type};
@@ -118,13 +129,13 @@ MUON_HINT(nonnull) static MuonType *instance_expr_return(
   MuonEngine *engine = inductor->engine;
 
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(engine, inductor->scheme)) == NULL)
+  if ((result = muon_implicit_type(engine, inductor->open_scheme)) == NULL)
     return NULL;
 
   // Restrain the matter to Instance(T) where T is the type of this expression
   MuonInstanceType *instance_type;
   if ((instance_type = muon_instance_type(
-           engine, inductor->scheme, &result->as_type))
+           engine, inductor->open_scheme, &result->as_type))
       == NULL)
     return NULL;
 
@@ -150,7 +161,7 @@ MUON_HINT(nonnull) static MuonType *invoke_expr_return(
   MuonType *argument_type = node_type(inductor, &expr->argument->as_node);
 
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(engine, inductor->scheme)) == NULL)
+  if ((result = muon_implicit_type(engine, inductor->open_scheme)) == NULL)
     return NULL;
 
   MuonType *argv[] = {argument_type, &result->as_type};
@@ -161,7 +172,7 @@ MUON_HINT(nonnull) static MuonType *invoke_expr_return(
   // The operator is instantiated, so restrain it to Instance(X → Z)
   MuonInstanceType *instance_type;
   if ((instance_type = muon_instance_type(
-           engine, inductor->scheme, &lambda_type->as_type))
+           engine, inductor->open_scheme, &lambda_type->as_type))
       == NULL)
     return NULL;
 
@@ -237,18 +248,26 @@ MUON_HINT(nonnull) static const void *scheme_expr_next(
     MuonType *sign = node_type(inductor, &node->sign->as_node);
     MuonSchemeType *scheme_type = muon_type_cast(sign, scheme_type);
     assert(scheme_type != NULL);
-    inductor->scheme = scheme_type;
+
+    // Open the body: the scheme becomes a scope, so it's ranked now
+    struct MuonSchemeType *allocation = unlock_scheme_type(scheme_type);
+    assert(allocation->rank == SIZE_MAX);
+    allocation->outer = inductor->open_scheme;
+    allocation->rank = scheme_rank(inductor->open_scheme) + 1;
+    inductor->open_scheme = scheme_type;
   }
   return node;
 }
 
 MUON_HINT(nonnull) static MuonType *scheme_expr_return(
     Inductor *inductor, MuonSchemeExpr *node) {
-  MuonSchemeType *result = inductor->scheme;
-  inductor->scheme = result->as_type.scheme;
+  MuonSchemeType *result = inductor->open_scheme;
 
+  // The body check is at the level of the body, so close it only afterward
   if (node_restrain(inductor, &node->matter->as_node, result->matter) == NULL)
     return NULL;
+
+  inductor->open_scheme = result->outer;
   return &result->as_type;
 }
 
@@ -272,7 +291,8 @@ MUON_HINT(nonnull) static MuonType *switch_case_return(
 MUON_HINT(nonnull) static MuonType *switch_expr_return(
     Inductor *inductor, MuonSwitchExpr *expr) {
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(inductor->engine, inductor->scheme)) == NULL)
+  if ((result = muon_implicit_type(inductor->engine, inductor->open_scheme))
+      == NULL)
     return NULL;
 
   for (size_t i = 0; i < expr->argc; i++) {
@@ -287,7 +307,8 @@ MUON_HINT(nonnull) static MuonType *switch_expr_return(
 MUON_HINT(nonnull) static MuonType *sequence_expr_return(
     Inductor *inductor, MuonSequenceExpr *expr) {
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(inductor->engine, inductor->scheme)) == NULL)
+  if ((result = muon_implicit_type(inductor->engine, inductor->open_scheme))
+      == NULL)
     return NULL;
   return &result->as_type;
 }
@@ -297,7 +318,7 @@ MUON_HINT(nonnull) static MuonType *vector_expr_return(
   MuonEngine *engine = inductor->engine;
 
   MuonImplicitType *matter_type;
-  if ((matter_type = muon_implicit_type(engine, inductor->scheme)) == NULL)
+  if ((matter_type = muon_implicit_type(engine, inductor->open_scheme)) == NULL)
     return NULL;
 
   for (size_t i = 0; i < expr->argc; i++) {
@@ -315,7 +336,8 @@ MUON_HINT(nonnull) static MuonType *vector_expr_return(
 MUON_HINT(nonnull) static MuonType *expr_import_return(
     Inductor *inductor, MuonExprImport *import) {
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(inductor->engine, inductor->scheme)) == NULL)
+  if ((result = muon_implicit_type(inductor->engine, inductor->open_scheme))
+      == NULL)
     return NULL;
   return &result->as_type;
 }
@@ -328,22 +350,13 @@ MUON_HINT(nonnull) static MuonType *boolean_sign_return(
   return &result->as_type;
 }
 
-// TODO: each hole is created in the outermost (static) scope, so it can't see
-// any variable type. A hole is never copied, and one inside a scheme type can
-// escape with that scheme type, so a hole that could see a variable type a
-// would let a leave a's scope without decaying: the escaped scheme type is an
-// atom that can't be extruded without copying the hole, and its instances
-// connect directly to the hole with no intervening implicit type. The hole
-// also belongs to the syntax, so it's shared by each evaluation of a's scope.
-//
-// Alternatively, a hole could see each variable type in scope where it's
-// written, and be copied, with each bound decayed, when a scheme type that
-// contains it is extruded from a scope that it can see. Consider whether this
-// maintains polynomial time.
+// A hole is created in the open scheme, not in the scheme of the sign it's
+// written in: it's shared by every instantiation of that sign.
 MUON_HINT(nonnull) static MuonType *implicit_sign_return(
     Inductor *inductor, MuonImplicitSign *sign) {
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(inductor->engine, NULL)) == NULL)
+  if ((result = muon_implicit_type(inductor->engine, inductor->open_scheme))
+      == NULL)
     return NULL;
   return &result->as_type;
 }
@@ -406,7 +419,7 @@ MUON_HINT(nonnull) static MuonType *record_sign_return(
 MUON_HINT(nonnull) static MuonType *scheme_member_return(
     Inductor *inductor, MuonSchemeMember *node) {
   MuonEngine *engine = inductor->engine;
-  MuonSchemeType *scheme = inductor->scheme_allocation;
+  MuonSchemeType *scheme = inductor->sign_scheme;
   MuonName *name = node->name;
   MuonType *join = &as_engine(engine)->bottom_type->as_type;
   MuonType *meet = &as_engine(engine)->object_type->as_type;
@@ -417,40 +430,28 @@ MUON_HINT(nonnull) static MuonType *scheme_member_return(
   return &result->as_type;
 }
 
-/// Return the mutable allocation of the @a scheme while its sign is induced
-static inline struct MuonSchemeType *unlock_scheme_type(MuonSchemeType *scheme) {
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-  return (struct MuonSchemeType *) scheme;
-#pragma GCC diagnostic pop
-}
-
 MUON_HINT(nonnull) static MuonNode *scheme_sign_continue(
     Inductor *inductor, MuonNode *node, MuonSchemeSign *next) {
   MuonEngine *engine = inductor->engine;
 
-  // A sign nested in the matter of another sign can mention its variables, so
-  // its parent is that sign's scheme
-  MuonSchemeType *scheme = inductor->scheme_allocation;
-  if (scheme == NULL)
-    scheme = inductor->scheme;
-
+  // Push the sign: its parent is the sign it's nested in, if any
   struct MuonSchemeType *allocation;
-  if ((allocation = scheme_type_allocate(engine, scheme, next->argc)) == NULL)
+  if ((allocation = scheme_type_allocate(
+           engine, inductor->sign_scheme, next->argc))
+      == NULL)
     return NULL;
-  inductor->scheme_allocation = allocation;
+  inductor->sign_scheme = allocation;
 
   return node_continue(node, &next->as_node);
 }
 
 MUON_HINT(nonnull) static MuonType *scheme_sign_return(
     Inductor *inductor, MuonSchemeSign *sign) {
-  struct MuonSchemeType *allocation = inductor->scheme_allocation;
+  struct MuonSchemeType *allocation = inductor->sign_scheme;
 
-  // Restore the allocation of the sign this one is nested in, if any
+  // Pop the sign
   MuonSchemeType *parent = allocation->as_type.scheme;
-  inductor->scheme_allocation =
-      parent == inductor->scheme ? NULL : unlock_scheme_type(parent);
+  inductor->sign_scheme = parent == NULL ? NULL : unlock_scheme_type(parent);
 
   allocation->matter = node_type(inductor, &sign->matter->as_node);
   for (size_t i = 0; i < sign->argc; i++) {
@@ -532,7 +533,15 @@ MUON_HINT(nonnull) static MuonType *datatype_stmt_return(
 
 MUON_HINT(nonnull) static MuonType *define_stmt_return(
     Inductor *inductor, MuonDefineStmt *stmt) {
-  return node_type(inductor, &stmt->expr->as_node);
+  // A name can be referenced in a sibling of the scope its expression's type
+  // came from, so its type is in the open scheme, where it's defined
+  MuonImplicitType *result;
+  if ((result = muon_implicit_type(inductor->engine, inductor->open_scheme))
+      == NULL)
+    return NULL;
+  if (node_restrain(inductor, &stmt->expr->as_node, &result->as_type) == NULL)
+    return NULL;
+  return &result->as_type;
 }
 
 MUON_HINT(nonnull) static MuonType *record_view_return(
@@ -568,7 +577,8 @@ MUON_HINT(nonnull) static MuonType *record_view_return(
 MUON_HINT(nonnull) static MuonType *variable_view_return(
     Inductor *inductor, MuonVariableView *view) {
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(inductor->engine, inductor->scheme)) == NULL)
+  if ((result = muon_implicit_type(inductor->engine, inductor->open_scheme))
+      == NULL)
     return NULL;
   return &result->as_type;
 }

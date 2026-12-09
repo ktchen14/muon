@@ -90,9 +90,23 @@ typedef const struct MuonMeetType {
   MuonType *argv[] MUON_HINT(counted_by(argc));
 } MuonMeetType;
 
+/**
+ * @brief A scheme type, ∀(a, b, … in matter)
+ *
+ * The scheme in the header is the scheme of the sign this one is nested in, or
+ * NULL if none is.
+ */
 typedef const struct MuonSchemeType {
   MUON_TYPE_HEADER;
+
+  /// The rank of this scheme as a scope: one more than the rank of the scope
+  /// its body is opened in (a NULL scope has rank 0), or SIZE_MAX if its body
+  /// was never opened, in which case nothing can see its variables
   size_t rank;
+
+  /// The open scheme where this one's body was opened, or NULL if none was
+  MuonSchemeType *outer;
+
   MuonType *matter;
   size_t argc;
   MuonVariableType *argv[] MUON_HINT(counted_by(argc));

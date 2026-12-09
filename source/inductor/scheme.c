@@ -23,7 +23,6 @@
 /// The substitution made by one instantiation, indexed by type id
 typedef struct {
   MuonSchemeType *source; ///< The scheme being instantiated
-  MuonSchemeType *target; ///< The scope of the instantiation site
   size_t length;
   MuonType *image[] MUON_HINT(counted_by(length));
 } Substitution;
@@ -61,17 +60,16 @@ static MuonSchemeType *scheme_image(
   if ((image = substitution->image[scheme->as_type.id]) == NULL)
     return NULL;
 
-  // The image of a nested scheme is its allocation, recorded before its matter
-  // is substituted, so that a scheme nested in it can find its new parent
+  // The image of a nested sign is its allocation, recorded before its matter
+  // is substituted, so that a sign nested in it can find its new parent
   MuonSchemeType *scheme_type = muon_type_cast(image, scheme_type);
   assert(scheme_type != NULL);
   return scheme_type;
 }
 
 /// Return the @a type with the @a substitution applied. A type that contains a
-/// substituted variable is rebuilt, and so is each scheme nested under the
-/// scheme being instantiated; anything else, including each implicit type, is
-/// shared.
+/// substituted variable is rebuilt, and so is each sign nested in the scheme
+/// being instantiated; anything else, including each implicit type, is shared.
 // NOLINTNEXTLINE(misc-no-recursion)
 static MuonType *substitute(
     Inductor *inductor, Substitution *substitution, MuonType *type) {
@@ -155,14 +153,13 @@ static MuonType *substitute(
     }
 
     case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type) {
-      // A scheme nested under the scheme being instantiated moves under the
-      // instantiation site: its parent becomes the image of its parent, and it
-      // gets fresh variables, since each type containing one of its variables
-      // has the old parent on its scope chain. This is so even if the nested
-      // scheme mentions no substituted variable.
+      // A sign nested in the scheme being instantiated is rebuilt, with fresh
+      // variables. Its parent becomes the image of its parent, or NULL if that
+      // was the scheme being instantiated, which has no image.
+      // TODO: rebuild it only if something inside it changes
       MuonSchemeType *parent = scheme_type->as_type.scheme;
       if (parent == substitution->source)
-        parent = substitution->target;
+        parent = NULL;
       else if ((parent = scheme_image(substitution, parent)) == NULL) {
         result = type;
         break;
@@ -194,8 +191,8 @@ static MuonType *substitute(
         substitution->image[variable->as_type.id] = &argument->as_type;
       }
 
-      if ((allocation->matter =
-               substitute(inductor, substitution, scheme_type->matter))
+      if ((allocation->matter = substitute(
+               inductor, substitution, scheme_type->matter))
           == NULL)
         return NULL;
 
@@ -223,7 +220,6 @@ MuonType *scheme_instance(
   if ((substitution = malloc(size)) == NULL)
     return NULL;
   substitution->source = scheme;
-  substitution->target = scope;
   substitution->length = length;
   for (size_t i = 0; i < length; i++)
     substitution->image[i] = NULL;

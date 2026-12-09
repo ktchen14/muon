@@ -53,8 +53,31 @@ struct Inductor {
 
   MuonCore *datatype_core;
 
-  struct MuonSchemeType *scheme_allocation;
-  MuonSchemeType *scheme;
+  /// The innermost scheme whose sign is being built, or NULL if none is
+  struct MuonSchemeType *sign_scheme;
+
+  /**
+   * @brief The innermost scheme whose body is open, or NULL for the static scope
+   *
+   * The schemes whose bodies are opened form a tree of scopes, and comparing
+   * their ranks is safe because:
+   *
+   * 1. Scopes form a tree, entered and left in stack order. Nothing else
+   *    creates one; in particular, comparing types never does.
+   * 2. Types propagate up and down the tree, along edges.
+   * 3. The inductor relates two types only where it holds a reference to both,
+   *    at the open scheme. It reaches a type by name (the open scheme or an
+   *    ancestor, since a name's type is created where it's defined) or because
+   *    a scope it contains returned it (a descendant). Either way the type is on
+   *    a chain with the open scheme, and a returned type is seen from above,
+   *    where its insides aren't visible. A composed edge takes the minimum of
+   *    its parts.
+   *
+   * So no comparison happens at a level that can see inside something it
+   * shouldn't. Types from sibling scopes can meet, but only at a common
+   * ancestor.
+   */
+  MuonSchemeType *open_scheme;
 };
 
 typedef struct {

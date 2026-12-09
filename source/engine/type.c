@@ -8,6 +8,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <limits.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -45,9 +46,6 @@ static inline MuonType *assign_type(MuonEngine *engine, struct MuonType *type) {
   type->id = as_engine(engine)->type_number++;
   return type;
 }
-
-[[gnu::pure]]
-static MuonSchemeType *scheme_maximum(MuonSchemeType *a, MuonSchemeType *b);
 
 MuonCoreType *muon_core_type(
     MuonEngine *engine, MuonCore *core, MuonType *const argv[]) {
@@ -201,17 +199,13 @@ MuonCoreType *core_type_activate(struct MuonCoreType *type) {
   }
 
   _Bool explicit = 1;
-  MuonSchemeType *scheme = NULL;
   for (size_t i = 0; i < core_argc(type->core); i++) {
     MuonCoreMember member = core_at(type->core, i);
-    MuonType *argument = type->argv[member.i];
-    explicit &= argument->explicit;
-    scheme = scheme_maximum(scheme, argument->scheme);
+    explicit &= type->argv[member.i]->explicit;
   }
 
   type->as_type.explicit = explicit;
   type->as_type.id = as_engine(engine)->type_number++;
-  type->as_type.scheme = scheme;
   return stator_insert(engine, type, hash, i);
 }
 
@@ -256,16 +250,11 @@ MuonJoinType *join_type_activate(struct MuonJoinType *type) {
   }
 
   _Bool explicit = 1;
-  MuonSchemeType *scheme = NULL;
-  for (size_t i = 0; i < type->argc; i++) {
-    MuonType *argument = type->argv[i];
-    explicit &= argument->explicit;
-    scheme = scheme_maximum(scheme, argument->scheme);
-  }
+  for (size_t i = 0; i < type->argc; i++)
+    explicit &= type->argv[i]->explicit;
 
   type->as_type.explicit = explicit;
   type->as_type.id = as_engine(engine)->type_number++;
-  type->as_type.scheme = scheme;
   return stator_insert(engine, type, hash, i);
 }
 
@@ -310,16 +299,11 @@ MuonMeetType *meet_type_activate(struct MuonMeetType *type) {
   }
 
   _Bool explicit = 1;
-  MuonSchemeType *scheme = NULL;
-  for (size_t i = 0; i < type->argc; i++) {
-    MuonType *argument = type->argv[i];
-    explicit &= argument->explicit;
-    scheme = scheme_maximum(scheme, argument->scheme);
-  }
+  for (size_t i = 0; i < type->argc; i++)
+    explicit &= type->argv[i]->explicit;
 
   type->as_type.explicit = explicit;
   type->as_type.id = as_engine(engine)->type_number++;
-  type->as_type.scheme = scheme;
   return stator_insert(engine, type, hash, i);
 }
 
@@ -334,7 +318,7 @@ struct MuonSchemeType *scheme_type_allocate(
     return NULL;
   *result = (MuonSchemeType) {
     .as_type = {.tag = MUON_SCHEME_TYPE, .engine = engine, .scheme = scheme},
-    .rank = scheme == NULL ? 0 : scheme->rank + 1,
+    .rank = SIZE_MAX,
     .argc = argc,
   };
   return result;
@@ -505,26 +489,5 @@ void (muon_type_debug)(MuonType *type, struct MuonTypeDebugArgs args) { //-
     case IS_CONCRETE_TYPE(MuonVariableType *variable_type)
       debug(PRIsNAME, DEBUG_NAME(variable_type->name));
       break;
-  }
-}
-
-static MuonSchemeType *scheme_maximum(MuonSchemeType *a, MuonSchemeType *b) {
-  if (a == NULL)
-    return b;
-  if (b == NULL)
-    return a;
-
-  if (a->rank > b->rank) {
-    MuonSchemeType *next = a;
-    for (size_t i = a->rank - b->rank; i-- > 0;)
-      next = next->as_type.scheme;
-    assert(next == b);
-    return a;
-  } else {
-    MuonSchemeType *next = b;
-    for (size_t i = b->rank - a->rank; i-- > 0;)
-      next = next->as_type.scheme;
-    assert(next == a);
-    return b;
   }
 }
