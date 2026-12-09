@@ -12,7 +12,9 @@ between two bare types. Implement this invariant:
 
 - **Recording.** A path generated from syntax takes the scope it was generated
   in. A path composed through an implicit type takes the minimum of its parts'
-  ranks and that type's scope.
+  ranks and that type's scope. A path from an implicit type back to itself
+  lowers its scope to the path's rank: anything passing through it can go
+  around that loop.
 - **Propagation.** Everything derived from a path is at that path's rank:
   decomposition and bounds. Instantiation is the exception: see
   `instantiation.md`.

@@ -58,9 +58,14 @@ Today four places skip a comparison of a type with itself:
 - `next_source == next_target` in core decomposition;
 - `next == instance_type->matter` for an Instance.
 
-For an implicit type, `ξ <: ξ` holds at every rank and adds nothing: keep
-skipping it, and never store a self-edge on an implicit type (it would make
-`rule_next` visit the edge from both ends). For anything else, decompose:
+For an implicit type, `ξ <: ξ` at rank `r` always holds, but it's a path
+from `ξ` back to itself through `r`: anything passing through `ξ` can go around
+it. That's the same as `ξ` being in a scope of rank `r`, so lower `ξ`'s scope to
+`r` (its rank only goes down, like an edge's) and compose every edge into `ξ`
+with every edge out of it again. The closure's self-pairs, from cycles of
+implicit types, do the same. Never store a self-edge on an implicit type (it
+would make `rule_next` visit the edge from both ends). For anything else,
+decompose:
 `X <: X` reaches a variable `V <: V`, which section 3 decides by rank. Don't
 store `X ⇒ X` for a non-implicit `X`; just derive from it.
 

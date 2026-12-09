@@ -243,7 +243,7 @@ MuonType *scheme_instance(
       MuonType *join;
       if ((join = substitute(inductor, substitution, variable->join)) == NULL)
         goto except;
-      if (type_restrain(inductor, join, argument, rank, NULL) == NULL)
+      if (type_restrain(inductor, join, argument, rank, NULL) == -1)
         goto except;
     }
 
@@ -251,7 +251,7 @@ MuonType *scheme_instance(
       MuonType *meet;
       if ((meet = substitute(inductor, substitution, variable->meet)) == NULL)
         goto except;
-      if (type_restrain(inductor, argument, meet, rank, NULL) == NULL)
+      if (type_restrain(inductor, argument, meet, rank, NULL) == -1)
         goto except;
     }
   }

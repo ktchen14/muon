@@ -41,7 +41,7 @@ MuonType *node_restrain(Inductor *inductor, MuonNode *node, MuonType *type) {
 
   MuonType *source = node_type(inductor, node);
   size_t rank = scheme_rank(inductor->open_scheme);
-  if (type_restrain(inductor, source, type, rank, node) == NULL)
+  if (type_restrain(inductor, source, type, rank, node) == -1)
     return NULL;
 
   const size_t *offset = &inductor->node_offset[node->tag];

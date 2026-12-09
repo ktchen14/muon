@@ -23,31 +23,104 @@
 // NOLINTNEXTLINE(misc-no-recursion)
 static int rule_derive(Inductor *inductor, Rule *rule);
 
-Rule *type_restrain(
+int type_restrain(
     Inductor *inductor,
     MuonType *source,
     MuonType *target,
     size_t rank,
     MuonNode *reason) {
-  assert(source != target);
+  if (source == target) {
+    // ξ <: ξ always holds, but it's a path from ξ back to itself along the
+    // rank: anything that passes through ξ can go around it. So every path
+    // through ξ is seen only where the rank is, as if ξ were in a scope of the
+    // rank: move it there, and compose through it again. Don't store it as an
+    // edge: rule_next would visit it from both ends.
+    if (is_implicit_type(source)) {
+      MuonImplicitType *implicit_type = muon_type_cast(source, implicit_type);
+      assert(implicit_type != NULL);
+
+      MuonSchemeType *scope = implicit_type->open_scheme;
+      if (scheme_rank(scope) <= rank)
+        return 0;
+
+      // TODO: only the rank of an implicit type's scope is ever read, so store
+      // the rank instead of the scope, and lower it instead of walking the
+      // scopes
+      while (scheme_rank(scope) > rank)
+        scope = scope->outer;
+
+      // An implicit type isn't interned, so nothing depends on its scope
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-qual"
+      ((struct MuonImplicitType *) implicit_type)->open_scheme = scope;
+#pragma GCC diagnostic pop
+
+      // ∀(α, β) | ∃⟨α ⇒ source⟩ ∧ ∃⟨source ⇒ β⟩, compose α ⇒ β again at the new
+      // rank. The closure is transitively complete, so nothing else needs to
+      // be.
+      size_t middle = scheme_rank(scope);
+      RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
+      for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
+        RuleIterator jt = rule_iterator(inductor, (Attitude) {source, 1});
+        for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
+          MuonType *a_type = a_rule->source;
+          MuonType *b_type = b_rule->target;
+          size_t next_rank = rank_min(
+              middle, rank_min(a_rule->rank, b_rule->rank));
+
+          // Restrain α ⇒ β if neither is an implicit type, or if α is β (which
+          // lowers an implicit α)
+          if (a_type == b_type
+              || (!is_implicit_type(a_type) && !is_implicit_type(b_type))) {
+            if (type_restrain(inductor, a_type, b_type, next_rank, reason)
+                == -1)
+              return -1;
+            continue;
+          }
+
+          Rule *next;
+          if ((next = rule_search(inductor, a_type, b_type)) != NULL) {
+            if (next->rank > next_rank)
+              next->rank = next_rank;
+          } else {
+            if ((next = rule_insert(inductor, a_type, b_type, next_rank))
+                == NULL)
+              return -1;
+            next->tag = INDIRECT_RULE;
+            next->reason = reason;
+          }
+        }
+      }
+
+      return 0;
+    }
+
+    // X <: X holds only where everything inside X is visible, so derive from
+    // it, but don't store it
+    Rule rule = {
+      .source = source,
+      .target = target,
+      .rank = rank,
+      .reason = reason,
+    };
+    return rule_derive(inductor, &rule);
+  }
 
   Rule *rule;
   if ((rule = rule_search(inductor, source, target)) != NULL) {
     // An edge's rank is the minimum over its paths, so only a lower rank adds
     // anything to it
     if (rule->rank <= rank)
-      return rule;
+      return 0;
     rule->rank = rank;
   } else {
     // Make ⟨source ⇒ target⟩ before deriving from it in case of recursion
     if ((rule = rule_insert(inductor, source, target, rank)) == NULL)
-      return NULL;
+      return -1;
     rule->reason = reason;
   }
 
-  if (rule_derive(inductor, rule) == -1)
-    return NULL;
-  return rule;
+  return rule_derive(inductor, rule);
 }
 
 /// Derive everything the @a rule implies, along a path of its rank, and return
@@ -76,11 +149,8 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
       if (is_implicit_type(rule->source))
         continue;
 
-      if (rule->source == target)
-        continue;
-
       size_t next = rank_min(middle, rule->rank);
-      if (type_restrain(inductor, rule->source, target, next, reason) == NULL)
+      if (type_restrain(inductor, rule->source, target, next, reason) == -1)
         return -1;
     }
 
@@ -120,11 +190,8 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
       if (is_implicit_type(rule->target))
         continue;
 
-      if (rule->target == source)
-        continue;
-
       size_t next = rank_min(middle, rule->rank);
-      if (type_restrain(inductor, source, rule->target, next, reason) == NULL)
+      if (type_restrain(inductor, source, rule->target, next, reason) == -1)
         return -1;
     }
 
@@ -175,13 +242,10 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
         if (is_implicit_type(b_rule->target))
           continue;
 
-        if (a_rule->source == b_rule->target)
-          continue;
-
         size_t next = rank_min(middle, rank_min(a_rule->rank, b_rule->rank));
         if (type_restrain(
                 inductor, a_rule->source, b_rule->target, next, reason)
-            == NULL)
+            == -1)
           return -1;
       }
     }
@@ -191,6 +255,13 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
     it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
       size_t next_rank = rank_min(source_middle, a_rule->rank);
+
+      // Through a cycle, the closure reaches ξ ⇒ ξ: lower ξ instead
+      if (a_rule->source == target) {
+        if (type_restrain(inductor, target, target, next_rank, reason) == -1)
+          return -1;
+        continue;
+      }
 
       Rule *next;
       if ((next = rule_search(inductor, a_rule->source, target)) != NULL) {
@@ -215,6 +286,14 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
         size_t next_rank = rank_min(
             middle, rank_min(a_rule->rank, b_rule->rank));
 
+        if (a_rule->source == b_rule->target) {
+          if (type_restrain(
+                  inductor, a_rule->source, a_rule->source, next_rank, reason)
+              == -1)
+            return -1;
+          continue;
+        }
+
         Rule *next;
         if ((next = rule_search(inductor, a_rule->source, b_rule->target))
             != NULL) {
@@ -238,6 +317,12 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
     for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
       size_t next_rank = rank_min(target_middle, b_rule->rank);
 
+      if (b_rule->target == source) {
+        if (type_restrain(inductor, source, source, next_rank, reason) == -1)
+          return -1;
+        continue;
+      }
+
       Rule *next;
       if ((next = rule_search(inductor, source, b_rule->target)) != NULL) {
         // A lowered edge was composed at its old rank: compose through it
@@ -260,6 +345,14 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
 
         size_t next_rank = rank_min(
             middle, rank_min(a_rule->rank, b_rule->rank));
+
+        if (a_rule->source == b_rule->target) {
+          if (type_restrain(
+                  inductor, a_rule->source, a_rule->source, next_rank, reason)
+              == -1)
+            return -1;
+          continue;
+        }
 
         Rule *next;
         if ((next = rule_search(inductor, a_rule->source, b_rule->target))
@@ -297,7 +390,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
   if ((join_type = muon_type_cast(source, join_type)) != NULL) {
     for (size_t i = 0; i < join_type->argc; i++) {
       MuonType *argument = join_type->argv[i];
-      if (type_restrain(inductor, argument, target, rank, reason) == NULL)
+      if (type_restrain(inductor, argument, target, rank, reason) == -1)
         return -1;
     }
     return 0;
@@ -307,7 +400,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
   if ((meet_type = muon_type_cast(target, meet_type)) != NULL) {
     for (size_t i = 0; i < meet_type->argc; i++) {
       MuonType *argument = meet_type->argv[i];
-      if (type_restrain(inductor, source, argument, rank, reason) == NULL)
+      if (type_restrain(inductor, source, argument, rank, reason) == -1)
         return -1;
     }
     return 0;
@@ -326,10 +419,8 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
         return -1;
     }
 
-    if (next == instance_type->matter)
-      return 0;
     if (type_restrain(inductor, next, instance_type->matter, rank, reason)
-        == NULL)
+        == -1)
       return -1;
     return 0;
   }
@@ -369,10 +460,7 @@ static int rule_derive(Inductor *inductor, Rule *rule) {
       next_target = t;
     }
 
-    if (next_source == next_target)
-      continue;
-
-    if (type_restrain(inductor, next_source, next_target, rank, reason) == NULL)
+    if (type_restrain(inductor, next_source, next_target, rank, reason) == -1)
       return -1;
   }
 
