@@ -19,12 +19,20 @@ MuonInductor *muon_induce_initialize(
   if ((universe_data = malloc(sizeof(Rule[universe_volume]))) == NULL)
     return NULL;
 
+  size_t extrusion_volume = 64;
+  struct Extrusion *extrusion_data;
+  if ((extrusion_data = malloc(sizeof(struct Extrusion[extrusion_volume])))
+      == NULL)
+    return NULL;
+
   *inductor = (MuonInductor) {
     .engine = opaque,
     .detect = detect_result(detect),
     .module = module,
     .rule_volume = universe_volume,
     .edge = universe_data,
+    .extrusion_volume = extrusion_volume,
+    .extrusion = extrusion_data,
   };
 
   Engine *engine = as_engine(opaque);

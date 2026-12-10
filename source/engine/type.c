@@ -82,7 +82,11 @@ MuonImplicitType *muon_implicit_type(
   if ((result = type_allocate(engine, sizeof(MuonImplicitType))) == NULL)
     return NULL;
   *result = (MuonImplicitType) {
-    .as_type = {.tag = MUON_IMPLICIT_TYPE, .engine = engine},
+    .as_type = {
+      .tag = MUON_IMPLICIT_TYPE,
+      .engine = engine,
+      .newrank = scheme_rank(open_scheme),
+    },
     .open_scheme = open_scheme,
   };
   return assign_type(engine, &result->as_type), result;
@@ -98,7 +102,11 @@ MuonInstanceType *muon_instance_type(
   if ((result = type_allocate(engine, sizeof(MuonInstanceType))) == NULL)
     return NULL;
   *result = (MuonInstanceType) {
-    .as_type = {.tag = MUON_INSTANCE_TYPE, .engine = engine},
+    .as_type = {
+      .tag = MUON_INSTANCE_TYPE,
+      .engine = engine,
+      .newrank = scheme_rank(open_scheme),
+    },
     .open_scheme = open_scheme,
     .matter = matter,
   };
@@ -142,7 +150,11 @@ MuonVariableType *muon_variable_type(
   if ((result = type_allocate(engine, sizeof(MuonVariableType))) == NULL)
     return NULL;
   *result = (MuonVariableType) {
-    .as_type = {.tag = MUON_VARIABLE_TYPE, .engine = engine},
+    .as_type = {
+      .tag = MUON_VARIABLE_TYPE,
+      .engine = engine,
+      .newrank = scheme_rank(scheme),
+    },
     .scheme = scheme,
     .name = name,
     .join = join,
@@ -202,12 +214,16 @@ MuonCoreType *core_type_activate(struct MuonCoreType *type) {
   }
 
   _Bool explicit = 1;
+  size_t newrank = 0;
   for (size_t i = 0; i < core_argc(type->core); i++) {
     MuonCoreMember member = core_at(type->core, i);
     explicit &= type->argv[member.i]->explicit;
+    if (newrank < type->argv[member.i]->newrank)
+      newrank = type->argv[member.i]->newrank;
   }
 
   type->as_type.explicit = explicit;
+  type->as_type.newrank = newrank;
   type->as_type.id = as_engine(engine)->type_number++;
   return stator_insert(engine, type, hash, i);
 }
@@ -253,10 +269,15 @@ MuonJoinType *join_type_activate(struct MuonJoinType *type) {
   }
 
   _Bool explicit = 1;
-  for (size_t i = 0; i < type->argc; i++)
+  size_t newrank = 0;
+  for (size_t i = 0; i < type->argc; i++) {
     explicit &= type->argv[i]->explicit;
+    if (newrank < type->argv[i]->newrank)
+      newrank = type->argv[i]->newrank;
+  }
 
   type->as_type.explicit = explicit;
+  type->as_type.newrank = newrank;
   type->as_type.id = as_engine(engine)->type_number++;
   return stator_insert(engine, type, hash, i);
 }
@@ -302,10 +323,15 @@ MuonMeetType *meet_type_activate(struct MuonMeetType *type) {
   }
 
   _Bool explicit = 1;
-  for (size_t i = 0; i < type->argc; i++)
+  size_t newrank = 0;
+  for (size_t i = 0; i < type->argc; i++) {
     explicit &= type->argv[i]->explicit;
+    if (newrank < type->argv[i]->newrank)
+      newrank = type->argv[i]->newrank;
+  }
 
   type->as_type.explicit = explicit;
+  type->as_type.newrank = newrank;
   type->as_type.id = as_engine(engine)->type_number++;
   return stator_insert(engine, type, hash, i);
 }
@@ -328,6 +354,76 @@ struct MuonSchemeType *scheme_type_allocate(
   return result;
 }
 
+/// @internal Return the deepest rank of what's free in the @a type, where a
+/// variable bound by the @a scheme, or by a scheme nested in it, isn't free
+// NOLINTNEXTLINE(misc-no-recursion)
+static size_t scheme_free_rank(MuonSchemeType *scheme, MuonType *type) {
+  // A variable bound by the scheme, or nested in it, has at least its rank
+  if (type->newrank < scheme->rank)
+    return type->newrank;
+
+  size_t result = 0;
+  switch ON_ABSTRACT_TYPE(type) {
+    case IS_CONCRETE_TYPE(MuonCoreType *core_type)
+      for (size_t i = 0; i < core_argc(core_type->core); i++) {
+        size_t next = scheme_free_rank(scheme, core_type->argv[i]);
+        if (result < next)
+          result = next;
+      }
+      return result;
+
+    case MUON_IMPLICIT_TYPE:
+      return type->newrank;
+
+    case MUON_INSTANCE_TYPE:
+      // An instantiation site is never a child of another type
+      __builtin_unreachable();
+
+    case IS_CONCRETE_TYPE(MuonJoinType *join_type)
+      for (size_t i = 0; i < join_type->argc; i++) {
+        size_t next = scheme_free_rank(scheme, join_type->argv[i]);
+        if (result < next)
+          result = next;
+      }
+      return result;
+
+    case IS_CONCRETE_TYPE(MuonMeetType *meet_type)
+      for (size_t i = 0; i < meet_type->argc; i++) {
+        size_t next = scheme_free_rank(scheme, meet_type->argv[i]);
+        if (result < next)
+          result = next;
+      }
+      return result;
+
+    case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type) {
+      result = scheme_free_rank(scheme, scheme_type->matter);
+      for (size_t i = 0; i < scheme_type->argc; i++) {
+        MuonVariableType *variable = scheme_type->argv[i];
+        size_t join = scheme_free_rank(scheme, variable->join);
+        size_t meet = scheme_free_rank(scheme, variable->meet);
+        if (result < join)
+          result = join;
+        if (result < meet)
+          result = meet;
+      }
+      return result;
+    }
+
+    case IS_CONCRETE_TYPE(MuonVariableType *variable_type) {
+      // Only a scheme that was never opened is nested in another, and then
+      // its scheme member is live
+      for (MuonSchemeType *next = variable_type->scheme; next != NULL;) {
+        if (next == scheme)
+          return 0;
+        if (next->rank != SIZE_MAX)
+          break;
+        next = next->scheme;
+      }
+      return type->newrank;
+    }
+  }
+}
+
 MuonSchemeType *scheme_type_activate(struct MuonSchemeType *type) {
   MuonEngine *engine = unlock_engine(&type->as_type);
 
@@ -340,6 +436,9 @@ MuonSchemeType *scheme_type_activate(struct MuonSchemeType *type) {
     explicit &= type->argv[i]->as_type.explicit;
 
   type->as_type.explicit = explicit;
+  // Until it's known, the rank is the most it can be, so the walk enters it
+  type->as_type.newrank = SIZE_MAX;
+  type->as_type.newrank = scheme_free_rank(type, &type->as_type);
   type->as_type.id = as_engine(engine)->type_number++;
   return type;
 }

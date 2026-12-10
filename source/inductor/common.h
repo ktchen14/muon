@@ -51,6 +51,17 @@ struct Inductor {
   size_t rule_volume;
   Rule *edge;
 
+  /// Each extrusion made so far, by the type it was extruded from (its root),
+  /// the rank it was extruded to, and the charge of the position it's in
+  size_t extrusion_length;
+  size_t extrusion_volume;
+  struct Extrusion {
+    MuonType *root;
+    size_t rank;
+    _Bool charge;
+    MuonType *result;
+  } *extrusion;
+
   MuonCore *datatype_core;
 
   /// The innermost scheme whose sign is being built, or NULL if none is

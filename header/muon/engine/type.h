@@ -47,6 +47,11 @@ typedef const struct MuonType {
   _Bool explicit : 1;
   const MuonEngine *engine;
   size_t id;
+
+  /// The rank of this type: for an implicit type or an instantiation site, the
+  /// rank of the scope it's in; for a variable, the rank of the scope its
+  /// scheme opens; for any other type, the deepest rank of what's free in it
+  size_t newrank;
 } MuonType;
 
 /// The header that each MuonType subtype must have
@@ -103,16 +108,22 @@ typedef const struct MuonMeetType {
 typedef const struct MuonSchemeType {
   MUON_TYPE_HEADER;
 
-  /// The scheme of the sign this one is nested in, or NULL if none is
-  MuonSchemeType *scheme;
-
   /// The rank of this scheme as a scope: one more than the rank of the scope
   /// its body is opened in (a NULL scope has rank 0), or SIZE_MAX if its body
   /// was never opened, in which case nothing can see its variables
   size_t rank;
 
-  /// The open scheme where this one's body was opened, or NULL if none was
-  MuonSchemeType *outer;
+  /// If the rank is SIZE_MAX, the scheme member is live; otherwise the outer
+  /// member is. A scheme whose body is opened is an outermost sign, so its
+  /// scheme member is NULL and no longer read by then.
+  union {
+    /// The scheme of the sign this one is nested in, or NULL if none is
+    MuonSchemeType *scheme;
+
+    /// The open scheme where this one's body was opened, or NULL if that's the
+    /// static scope
+    MuonSchemeType *outer;
+  };
 
   MuonType *matter;
   size_t argc;

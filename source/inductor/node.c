@@ -40,7 +40,7 @@ MuonType *node_restrain(Inductor *inductor, MuonNode *node, MuonType *type) {
   assert(type->engine == inductor->engine);
 
   MuonType *source = node_type(inductor, node);
-  if (type_restrain(inductor, source, type, node) == NULL)
+  if (type_restrain(inductor, source, type, node) == -1)
     return NULL;
 
   const size_t *offset = &inductor->node_offset[node->tag];
@@ -249,11 +249,9 @@ MUON_HINT(nonnull) static const void *scheme_expr_next(
     MuonSchemeType *scheme_type = muon_type_cast(sign, scheme_type);
     assert(scheme_type != NULL);
 
-    // Open the body: the scheme becomes a scope, so it's ranked now
-    struct MuonSchemeType *allocation = unlock_scheme_type(scheme_type);
-    assert(allocation->rank == SIZE_MAX);
-    allocation->outer = inductor->open_scheme;
-    allocation->rank = scheme_rank(inductor->open_scheme) + 1;
+    // Open the body: the scheme was ranked as a scope when it was allocated
+    assert(scheme_type->outer == inductor->open_scheme);
+    assert(scheme_type->rank == scheme_rank(inductor->open_scheme) + 1);
     inductor->open_scheme = scheme_type;
   }
   return node;
@@ -263,7 +261,7 @@ MUON_HINT(nonnull) static MuonType *scheme_expr_return(
     Inductor *inductor, MuonSchemeExpr *node) {
   MuonSchemeType *result = inductor->open_scheme;
 
-  // The body check is at the level of the body, so close it only afterward
+  // The body check is at the rank of the body, so close it only afterward
   if (node_restrain(inductor, &node->matter->as_node, result->matter) == NULL)
     return NULL;
 
@@ -442,6 +440,15 @@ MUON_HINT(nonnull) static MuonNode *scheme_sign_continue(
     return NULL;
   inductor->sign_scheme = allocation;
 
+  // The sign of a ∀ expression is a scope, opened in the open scheme. Rank it
+  // now, before its variables are created, since a variable's rank is the rank
+  // of its scheme.
+  if (node->tag == MUON_SCHEME_EXPR_NODE) {
+    assert(allocation->scheme == NULL);
+    allocation->outer = inductor->open_scheme;
+    allocation->rank = scheme_rank(inductor->open_scheme) + 1;
+  }
+
   return node_continue(node, &next->as_node);
 }
 
@@ -449,8 +456,9 @@ MUON_HINT(nonnull) static MuonType *scheme_sign_return(
     Inductor *inductor, MuonSchemeSign *sign) {
   struct MuonSchemeType *allocation = inductor->sign_scheme;
 
-  // Pop the sign
-  MuonSchemeType *parent = allocation->scheme;
+  // Pop the sign: a ranked sign is outermost, and its scheme member isn't live
+  MuonSchemeType *parent = allocation->rank == SIZE_MAX ? allocation->scheme
+                                                        : NULL;
   inductor->sign_scheme = parent == NULL ? NULL : unlock_scheme_type(parent);
 
   allocation->matter = node_type(inductor, &sign->matter->as_node);
