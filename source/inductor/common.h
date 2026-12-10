@@ -81,12 +81,12 @@ struct Inductor {
    *    ancestor, since a name's type is created where it's defined) or because
    *    a scope it contains returned it (a descendant). Either way the type is on
    *    a chain with the open scheme, and a returned type is seen from above,
-   *    where its insides aren't visible. A composed edge takes the minimum of
-   *    its parts.
+   *    where its insides aren't visible.
    *
-   * So no comparison happens at a level that can see inside something it
-   * shouldn't. Types from sibling scopes can meet, but only at a common
-   * ancestor.
+   * So no comparison happens at a rank that can see inside something it
+   * shouldn't, and the scope of each rank a type is extruded to is on a chain
+   * with the type's own scope. Types from sibling scopes can meet, but only at
+   * a common ancestor.
    */
   MuonSchemeType *open_scheme;
 };
