@@ -2,7 +2,6 @@
 #define MUON_INDUCTOR_I
 
 #include "inductor/common.h" // IWYU pragma: export
-#include "inductor/induce.h" // IWYU pragma: export
 #include "inductor/node.h"   // IWYU pragma: export
 
 #include "detector/detect.h"
