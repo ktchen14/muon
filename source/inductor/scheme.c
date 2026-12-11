@@ -226,7 +226,7 @@ MuonType *scheme_instance(
 
   for (size_t i = 0; i < scheme->argc; i++) {
     MuonImplicitType *argument;
-    if ((argument = muon_implicit_type(engine, scope)) == NULL)
+    if ((argument = muon_implicit_type(engine, scheme_rank(scope))) == NULL)
       goto except;
     substitution->image[scheme->argv[i]->as_type.id] = &argument->as_type;
   }

@@ -93,7 +93,8 @@ MUON_HINT(nonnull) static MuonType *access_expr_return(
     return NULL;
 
   MuonImplicitType *implicit_type;
-  if ((implicit_type = muon_implicit_type(engine, inductor->open_scheme))
+  if ((implicit_type = muon_implicit_type(
+           engine, scheme_rank(inductor->open_scheme)))
       == NULL)
     return NULL;
 
@@ -130,7 +131,8 @@ MUON_HINT(nonnull) static MuonType *instance_expr_return(
   MuonEngine *engine = inductor->engine;
 
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(engine, inductor->open_scheme)) == NULL)
+  if ((result = muon_implicit_type(engine, scheme_rank(inductor->open_scheme)))
+      == NULL)
     return NULL;
 
   // Restrain the matter to Instance(T) where T is the type of this expression
@@ -162,7 +164,8 @@ MUON_HINT(nonnull) static MuonType *invoke_expr_return(
   MuonType *argument_type = node_type(inductor, &expr->argument->as_node);
 
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(engine, inductor->open_scheme)) == NULL)
+  if ((result = muon_implicit_type(engine, scheme_rank(inductor->open_scheme)))
+      == NULL)
     return NULL;
 
   MuonType *argv[] = {argument_type, &result->as_type};
@@ -290,7 +293,8 @@ MUON_HINT(nonnull) static MuonType *switch_case_return(
 MUON_HINT(nonnull) static MuonType *switch_expr_return(
     Inductor *inductor, MuonSwitchExpr *expr) {
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(inductor->engine, inductor->open_scheme))
+  if ((result = muon_implicit_type(
+           inductor->engine, scheme_rank(inductor->open_scheme)))
       == NULL)
     return NULL;
 
@@ -306,7 +310,8 @@ MUON_HINT(nonnull) static MuonType *switch_expr_return(
 MUON_HINT(nonnull) static MuonType *sequence_expr_return(
     Inductor *inductor, MuonSequenceExpr *expr) {
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(inductor->engine, inductor->open_scheme))
+  if ((result = muon_implicit_type(
+           inductor->engine, scheme_rank(inductor->open_scheme)))
       == NULL)
     return NULL;
   return &result->as_type;
@@ -317,7 +322,9 @@ MUON_HINT(nonnull) static MuonType *vector_expr_return(
   MuonEngine *engine = inductor->engine;
 
   MuonImplicitType *matter_type;
-  if ((matter_type = muon_implicit_type(engine, inductor->open_scheme)) == NULL)
+  if ((matter_type = muon_implicit_type(
+           engine, scheme_rank(inductor->open_scheme)))
+      == NULL)
     return NULL;
 
   for (size_t i = 0; i < expr->argc; i++) {
@@ -335,7 +342,8 @@ MUON_HINT(nonnull) static MuonType *vector_expr_return(
 MUON_HINT(nonnull) static MuonType *expr_import_return(
     Inductor *inductor, MuonExprImport *import) {
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(inductor->engine, inductor->open_scheme))
+  if ((result = muon_implicit_type(
+           inductor->engine, scheme_rank(inductor->open_scheme)))
       == NULL)
     return NULL;
   return &result->as_type;
@@ -354,7 +362,8 @@ MUON_HINT(nonnull) static MuonType *boolean_sign_return(
 MUON_HINT(nonnull) static MuonType *implicit_sign_return(
     Inductor *inductor, MuonImplicitSign *sign) {
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(inductor->engine, inductor->open_scheme))
+  if ((result = muon_implicit_type(
+           inductor->engine, scheme_rank(inductor->open_scheme)))
       == NULL)
     return NULL;
   return &result->as_type;
@@ -545,7 +554,8 @@ MUON_HINT(nonnull) static MuonType *define_stmt_return(
   // A name can be referenced in a sibling of the scope its expression's type
   // came from, so its type is in the open scheme, where it's defined
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(inductor->engine, inductor->open_scheme))
+  if ((result = muon_implicit_type(
+           inductor->engine, scheme_rank(inductor->open_scheme)))
       == NULL)
     return NULL;
   if (node_restrain(inductor, &stmt->expr->as_node, &result->as_type) == NULL)
@@ -586,7 +596,8 @@ MUON_HINT(nonnull) static MuonType *record_view_return(
 MUON_HINT(nonnull) static MuonType *variable_view_return(
     Inductor *inductor, MuonVariableView *view) {
   MuonImplicitType *result;
-  if ((result = muon_implicit_type(inductor->engine, inductor->open_scheme))
+  if ((result = muon_implicit_type(
+           inductor->engine, scheme_rank(inductor->open_scheme)))
       == NULL)
     return NULL;
   return &result->as_type;

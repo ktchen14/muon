@@ -132,15 +132,9 @@ static MuonType *extrude(
       return extrusion_edge(inductor, type, &result->as_type, charge);
     }
 
-    case IS_CONCRETE_TYPE(MuonImplicitType *implicit_type) {
-      // The copy is in the scope of the rank that the root's scope is in
-      MuonSchemeType *scope = implicit_type->open_scheme;
-      while (scheme_rank(scope) > rank)
-        scope = scope->outer;
-      assert(scheme_rank(scope) == rank);
-
+    case MUON_IMPLICIT_TYPE: {
       MuonImplicitType *copy;
-      if ((copy = muon_implicit_type(engine, scope)) == NULL)
+      if ((copy = muon_implicit_type(engine, rank)) == NULL)
         return NULL;
       MuonType *result = &copy->as_type;
 

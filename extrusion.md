@@ -7,7 +7,7 @@ an `Instance` of lower rank, it's extruded to that rank.
 
 A rank is a scope's depth; the static scope is 0. Every type has one:
 
-- an implicit type: the rank of its `open_scheme`, assigned at creation;
+- an implicit type: the rank of the scope it's created in, assigned at creation;
 - an `Instance`: the rank of its `open_scheme` at creation, lowered by
   extrusion;
 - a variable: the rank of the scope its scheme opens;

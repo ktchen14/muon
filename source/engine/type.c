@@ -76,18 +76,12 @@ MuonCoreType *muon_vector_type(MuonEngine *engine, MuonType *matter) {
   return muon_core_type(engine, as_engine(engine)->vector_core, argv);
 }
 
-MuonImplicitType *muon_implicit_type(
-    MuonEngine *engine, MuonSchemeType *open_scheme) {
+MuonImplicitType *muon_implicit_type(MuonEngine *engine, size_t rank) {
   struct MuonImplicitType *result;
   if ((result = type_allocate(engine, sizeof(MuonImplicitType))) == NULL)
     return NULL;
   *result = (MuonImplicitType) {
-    .as_type = {
-      .tag = MUON_IMPLICIT_TYPE,
-      .engine = engine,
-      .newrank = scheme_rank(open_scheme),
-    },
-    .open_scheme = open_scheme,
+    .as_type = {.tag = MUON_IMPLICIT_TYPE, .engine = engine, .newrank = rank},
   };
   return assign_type(engine, &result->as_type), result;
 }
@@ -505,9 +499,8 @@ void (muon_type_debug)(MuonType *type, struct MuonTypeDebugArgs args) { //-
     case IS_CONCRETE_TYPE(MuonImplicitType *implicit_type) {
       debug("#%zu", implicit_type->as_type.id);
 
-      MuonSchemeType *scheme_type;
-      if ((scheme_type = implicit_type->open_scheme) != NULL)
-        debug(":%zu", scheme_type->as_type.id);
+      if (implicit_type->as_type.newrank > 0)
+        debug(":%zu", implicit_type->as_type.newrank);
       break;
     }
 

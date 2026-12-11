@@ -65,9 +65,6 @@ typedef const struct MuonCoreType {
 
 typedef const struct MuonImplicitType {
   MUON_TYPE_HEADER;
-
-  /// The scheme whose body was open where this was created, or NULL if none was
-  MuonSchemeType *open_scheme;
 } MuonImplicitType;
 
 /**
@@ -182,10 +179,9 @@ MuonCoreType *muon_lambda_type(
 MuonCoreType *muon_vector_type(MuonEngine *engine, MuonType *matter)
   MUON_HINT_SUFFIX(nonnull);
 
-/// Create an implicit type, in the @a open_scheme, in the @a engine
-MuonImplicitType *muon_implicit_type(
-    MuonEngine *engine, MuonSchemeType *open_scheme)
-  MUON_HINT_SUFFIX(nonnull(1));
+/// Create an implicit type, of the @a rank, in the @a engine
+MuonImplicitType *muon_implicit_type(MuonEngine *engine, size_t rank)
+  MUON_HINT_SUFFIX(nonnull);
 
 /// Create an instantiation site, in the @a open_scheme, that restrains to
 /// @a matter
