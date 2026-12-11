@@ -348,74 +348,95 @@ struct MuonSchemeType *scheme_type_allocate(
   return result;
 }
 
-/// @internal Return the deepest rank of what's free in the @a type, where a
+/// @internal Return the deepest rank of what's free in the @a scheme, where a
 /// variable bound by the @a scheme, or by a scheme nested in it, isn't free
-// NOLINTNEXTLINE(misc-no-recursion)
-static size_t scheme_free_rank(MuonSchemeType *scheme, MuonType *type) {
-  // A variable bound by the scheme, or nested in it, has at least its rank
-  if (type->newrank < scheme->rank)
-    return type->newrank;
-
+///
+/// This walks the @a scheme with the charge 0 cursor. A variable is never
+/// entered, so entering a scheme marks each of its variables by setting the
+/// anterior of its cursor to the scheme, and leaving the scheme clears it.
+static size_t scheme_free_rank(MuonSchemeType *scheme) {
   size_t result = 0;
-  switch ON_ABSTRACT_TYPE(type) {
-    case IS_CONCRETE_TYPE(MuonCoreType *core_type)
-      for (size_t i = 0; i < core_argc(core_type->core); i++) {
-        size_t next = scheme_free_rank(scheme, core_type->argv[i]);
-        if (result < next)
-          result = next;
-      }
-      return result;
 
-    case MUON_IMPLICIT_TYPE:
-      return type->newrank;
+  for (size_t i = 0; i < scheme->argc; i++)
+    type_cursor((Attitude) {&scheme->argv[i]->as_type, 0})->anterior =
+        attitude_encode((Attitude) {&scheme->as_type, 0});
 
-    case MUON_INSTANCE_TYPE:
-      // An instantiation site is never a child of another type
-      __builtin_unreachable();
+  Attitude this = {&scheme->as_type, 0};
+  while (!attitude_isnull(this)) {
+    size_t i = type_cursor(this)->i++;
 
-    case IS_CONCRETE_TYPE(MuonJoinType *join_type)
-      for (size_t i = 0; i < join_type->argc; i++) {
-        size_t next = scheme_free_rank(scheme, join_type->argv[i]);
-        if (result < next)
-          result = next;
-      }
-      return result;
+    MuonType *next = NULL;
+    switch ON_ABSTRACT_TYPE(this.type) {
+      case IS_CONCRETE_TYPE(MuonCoreType *core_type)
+        if (i < core_argc(core_type->core))
+          next = core_type->argv[i];
+        break;
 
-    case IS_CONCRETE_TYPE(MuonMeetType *meet_type)
-      for (size_t i = 0; i < meet_type->argc; i++) {
-        size_t next = scheme_free_rank(scheme, meet_type->argv[i]);
-        if (result < next)
-          result = next;
-      }
-      return result;
+      case IS_CONCRETE_TYPE(MuonJoinType *join_type)
+        if (i < join_type->argc)
+          next = join_type->argv[i];
+        break;
 
-    case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type) {
-      result = scheme_free_rank(scheme, scheme_type->matter);
-      for (size_t i = 0; i < scheme_type->argc; i++) {
-        MuonVariableType *variable = scheme_type->argv[i];
-        size_t join = scheme_free_rank(scheme, variable->join);
-        size_t meet = scheme_free_rank(scheme, variable->meet);
-        if (result < join)
-          result = join;
-        if (result < meet)
-          result = meet;
-      }
-      return result;
+      case IS_CONCRETE_TYPE(MuonMeetType *meet_type)
+        if (i < meet_type->argc)
+          next = meet_type->argv[i];
+        break;
+
+      case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type)
+        if (i < 2 * scheme_type->argc) {
+          MuonVariableType *variable = scheme_type->argv[i / 2];
+          next = i % 2 == 0 ? variable->join : variable->meet;
+        } else if (i == 2 * scheme_type->argc) {
+          next = scheme_type->matter;
+        } else {
+          for (size_t j = 0; j < scheme_type->argc; j++) {
+            Attitude variable = {&scheme_type->argv[j]->as_type, 0};
+            *type_cursor(variable) = (struct TypeCursor) {};
+          }
+        }
+        break;
+
+      // An implicit type, instantiation site, or variable is never entered
+      case MUON_IMPLICIT_TYPE:
+      case MUON_INSTANCE_TYPE:
+      case MUON_VARIABLE_TYPE:
+        __builtin_unreachable();
     }
 
-    case IS_CONCRETE_TYPE(MuonVariableType *variable_type) {
-      // Only a scheme that was never opened is nested in another, and then
-      // its scheme member is live
-      for (MuonSchemeType *next = variable_type->scheme; next != NULL;) {
-        if (next == scheme)
-          return 0;
-        if (next->rank != SIZE_MAX)
-          break;
-        next = next->scheme;
-      }
-      return type->newrank;
+    if (next == NULL) {
+      this = type_return(this);
+      continue;
     }
+
+    // What the next type contributes is at most its rank
+    if (next->newrank <= result)
+      continue;
+
+    // A variable bound by the scheme, or nested in it, has at least its rank
+    if (next->newrank < scheme->rank || is_implicit_type(next)) {
+      result = next->newrank;
+      continue;
+    }
+
+    // A variable is free unless a scheme on the walk marked it
+    if (next->tag == MUON_VARIABLE_TYPE) {
+      Attitude variable = {next, 0};
+      if (attitude_isnull(attitude_decode(type_cursor(variable)->anterior)))
+        result = next->newrank;
+      continue;
+    }
+
+    MuonSchemeType *scheme_type;
+    if ((scheme_type = muon_type_cast(next, scheme_type)) != NULL) {
+      for (size_t j = 0; j < scheme_type->argc; j++)
+        type_cursor((Attitude) {&scheme_type->argv[j]->as_type, 0})->anterior =
+            attitude_encode((Attitude) {next, 0});
+    }
+
+    this = type_continue(this, (Attitude) {next, 0});
   }
+
+  return result;
 }
 
 MuonSchemeType *scheme_type_activate(struct MuonSchemeType *type) {
@@ -430,9 +451,7 @@ MuonSchemeType *scheme_type_activate(struct MuonSchemeType *type) {
     explicit &= type->argv[i]->as_type.explicit;
 
   type->as_type.explicit = explicit;
-  // Until it's known, the rank is the most it can be, so the walk enters it
-  type->as_type.newrank = SIZE_MAX;
-  type->as_type.newrank = scheme_free_rank(type, &type->as_type);
+  type->as_type.newrank = scheme_free_rank(type);
   type->as_type.id = as_engine(engine)->type_number++;
   return type;
 }
