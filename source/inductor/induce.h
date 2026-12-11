@@ -12,8 +12,7 @@
  * A type that moves into an implicit type or an instantiation site of a lower
  * rank is extruded to that rank first.
  */
-int type_restrain(
-    Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason)
-  MUON_HINT_SUFFIX(nonnull(1, 2, 3));
+int type_restrain(Inductor *inductor, MuonType *source, MuonType *target)
+  MUON_HINT_SUFFIX(nonnull);
 
 #endif /* MU_INDUCTOR_INDUCE_I */

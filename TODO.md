@@ -10,8 +10,3 @@ lower rank: see `extrusion.md`.
 `substitute` (`source/inductor/scheme.c`) only has to rebuild a nested sign
 when something inside it changes, as for core types. Today it rebuilds every
 one (there's a TODO there).
-
-## Pass the reason to the bound constraints
-
-`scheme_instance` restrains each variable's bounds with a `NULL` reason. Pass
-the reason of the edge that reached the instantiation site instead.

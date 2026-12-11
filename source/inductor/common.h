@@ -64,6 +64,10 @@ struct Inductor {
 
   MuonCore *datatype_core;
 
+  /// The node whose constraint was restrained last, or NULL if none was: each
+  /// edge inserted takes it as its reason
+  MuonNode *reason;
+
   /// The innermost scheme whose sign is being built, or NULL if none is
   struct MuonSchemeType *sign_scheme;
 
@@ -147,6 +151,7 @@ static inline Rule *rule_insert(
   *result = (Rule) {
     .source = source,
     .target = target,
+    .reason = inductor->reason,
   };
   return result;
 }
