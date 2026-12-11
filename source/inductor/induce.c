@@ -51,6 +51,29 @@ static MuonType *extrusion_record(
 }
 
 /**
+ * @brief Draw the edge between the @a type and its extrusion @a result, in a
+ * position of the @a charge, and return the @a result (or NULL on error)
+ *
+ * The edge is @a type ⇒ @a result if positive, otherwise @a result ⇒ @a type.
+ * Extrusion is bottom up, so the edges of the parts are drawn before the edge
+ * of the whole, and together they're the decomposition of this edge. Nothing
+ * else follows from them, so they're inserted directly.
+ */
+static MuonType *extrusion_edge(
+    Inductor *inductor, MuonType *type, MuonType *result, _Bool charge) {
+  if (type == result)
+    return result;
+
+  MuonType *source = charge ? result : type;
+  MuonType *target = charge ? type : result;
+  if (rule_search(inductor, source, target) != NULL)
+    return result;
+  if (rule_insert(inductor, source, target) == NULL)
+    return NULL;
+  return result;
+}
+
+/**
  * @brief Return the @a type extruded to the @a rank, in a position of the
  * @a charge (or NULL on error)
  *
@@ -106,7 +129,7 @@ static MuonType *extrude(
       MuonCoreType *result;
       if ((result = muon_core_type(engine, core, argv)) == NULL)
         return NULL;
-      return &result->as_type;
+      return extrusion_edge(inductor, type, &result->as_type, charge);
     }
 
     case IS_CONCRETE_TYPE(MuonImplicitType *implicit_type) {
@@ -128,8 +151,7 @@ static MuonType *extrude(
       // Link the copy to its root: root ⇒ copy if positive, otherwise copy ⇒
       // root. A bound that reaches the root from now on moves into the copy
       // along the link.
-      if (rule_insert(inductor, charge ? result : root, charge ? root : result)
-          == NULL)
+      if (extrusion_edge(inductor, root, result, charge) == NULL)
         return NULL;
 
       // Each concrete bound the root already has on that side moves into the
@@ -163,7 +185,9 @@ static MuonType *extrude(
           == NULL)
         return NULL;
 
-      // Only its rank changes, and it's found from its root after that
+      // Only its rank changes, and it's found from its root after that. No
+      // edge is drawn: both are the same instantiation operator, not two types
+      // of a value with a coercion between them.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wcast-qual"
       ((struct MuonType *) &instance_result->as_type)->newrank = rank;
@@ -185,7 +209,7 @@ static MuonType *extrude(
       MuonJoinType *result;
       if ((result = muon_join_type(engine, join_type->argc, argv)) == NULL)
         return NULL;
-      return &result->as_type;
+      return extrusion_edge(inductor, type, &result->as_type, charge);
     }
 
     case IS_CONCRETE_TYPE(MuonMeetType *meet_type) {
@@ -200,7 +224,7 @@ static MuonType *extrude(
       MuonMeetType *result;
       if ((result = muon_meet_type(engine, meet_type->argc, argv)) == NULL)
         return NULL;
-      return &result->as_type;
+      return extrusion_edge(inductor, type, &result->as_type, charge);
     }
 
     case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type) {
@@ -244,6 +268,12 @@ static MuonType *extrude(
         return NULL;
       MuonType *result = &scheme_result->as_type;
 
+      // TODO: the matter's edge relates each variable to its image, but no edge
+      // records that; decide whether to draw V ⇒ V′ for each bound variable or
+      // to read the scheme's edge as a renaming
+      if (extrusion_edge(inductor, type, result, charge) == NULL)
+        return NULL;
+
       if (frame != NULL)
         return result;
       return extrusion_record(inductor, root, rank, charge, result);
@@ -254,6 +284,7 @@ static MuonType *extrude(
       for (const Frame *next = frame; next != NULL; next = next->next) {
         if (variable_type->scheme != next->source)
           continue;
+        // TODO: no edge V ⇒ V′ is drawn here (see the scheme above)
         for (size_t i = 0; i < next->source->argc; i++) {
           if (next->source->argv[i] == variable_type)
             return &next->image->argv[i]->as_type;
@@ -263,7 +294,10 @@ static MuonType *extrude(
 
       // Otherwise it decays: ub(V) if positive, lb(V) if negative
       MuonType *next = charge ? variable_type->join : variable_type->meet;
-      return extrude(inductor, next, rank, charge, frame);
+      MuonType *result;
+      if ((result = extrude(inductor, next, rank, charge, frame)) == NULL)
+        return NULL;
+      return extrusion_edge(inductor, type, result, charge);
     }
   }
 }
