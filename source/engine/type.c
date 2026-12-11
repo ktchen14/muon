@@ -361,12 +361,12 @@ static size_t scheme_free_rank(MuonSchemeType *scheme) {
     type_cursor((Attitude) {&scheme->argv[i]->as_type, 0})->anterior =
         attitude_encode((Attitude) {&scheme->as_type, 0});
 
-  Attitude this = {&scheme->as_type, 0};
-  while (!attitude_isnull(this)) {
-    size_t i = type_cursor(this)->i++;
+  Attitude attitude = {&scheme->as_type, 0};
+  while (!attitude_isnull(attitude)) {
+    size_t i = type_cursor(attitude)->i++;
 
     MuonType *next = NULL;
-    switch ON_ABSTRACT_TYPE(this.type) {
+    switch ON_ABSTRACT_TYPE(attitude.type) {
       case IS_CONCRETE_TYPE(MuonCoreType *core_type)
         if (i < core_argc(core_type->core))
           next = core_type->argv[i];
@@ -404,7 +404,7 @@ static size_t scheme_free_rank(MuonSchemeType *scheme) {
     }
 
     if (next == NULL) {
-      this = type_return(this);
+      attitude = type_return(attitude);
       continue;
     }
 
@@ -433,7 +433,7 @@ static size_t scheme_free_rank(MuonSchemeType *scheme) {
             attitude_encode((Attitude) {next, 0});
     }
 
-    this = type_continue(this, (Attitude) {next, 0});
+    attitude = type_continue(attitude, (Attitude) {next, 0});
   }
 
   return result;
