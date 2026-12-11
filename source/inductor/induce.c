@@ -304,12 +304,11 @@ static MuonType *extrude(
 
 // NOLINTNEXTLINE(misc-no-recursion)
 int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
+  assert(source->tag != MUON_INSTANCE_TYPE);
+
   // A scheme type shouldn't appear as a target unless we're dealing with a
   // higher ranked type, which we don't support at the moment
   assert(target->tag != MUON_SCHEME_TYPE);
-
-  // An instantiation site is a use: it's never a source
-  assert(source->tag != MUON_INSTANCE_TYPE);
 
   // Whatever moves into an implicit type or an instantiation site is extruded
   // to its rank
