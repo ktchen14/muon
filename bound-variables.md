@@ -1,6 +1,7 @@
 # Bound variables
 
-This supersedes `sign-rank.md`, which now only lists what to undo. A variable
+This supersedes `sign-rank.md`, which now only lists what to undo, and what
+of it is done. A variable
 inside a scheme and a variable that the body of a `∀` is checked against are
 different things, and today one type plays both roles. A bound occurrence has
 no scope of its own: it means "the binder's i-th variable". Giving it an
@@ -19,6 +20,16 @@ So the two are split, in the locally nameless style:
 Only skolem types and implicit types ever meet anything. A scheme is an ordinary
 structural type: interned, and with a `rank` computed at construction like a
 core type's.
+
+## Status
+
+Done: the types in `header/muon/engine/type.h` and `source/engine/type.c`, as
+under C types below.
+
+Not done: everything that uses them, so the build is broken until it is. That's
+`scheme_open`, the ∀ expression, instantiation, M <: P, P <: P, extrusion,
+decay, coercions, the sign check for bounds, the opening table and the
+`Inductor` changes, and porting `source/standard.c` and the reductor.
 
 ## Rank
 
@@ -358,7 +369,13 @@ typedef const struct MuonSkolemType {
 ```
 
 No `scheme` pointer. Fresh at every opening, not interned. Built with
-`skolem_type_allocate` and `skolem_type_activate`.
+`skolem_type_allocate(engine, name, rank)`, which leaves `join` and `meet` to
+be set, and `skolem_type_activate`, which asserts they're closed and at or
+below its rank.
+
+A skolem type is `explicit` and has its id from allocation, since its bounds
+may mention a sibling that isn't activated yet. It's an atom that's its own
+solution whatever its bounds.
 
 ### MuonSchemeType
 
@@ -378,17 +395,21 @@ typedef const struct MuonSchemeType {
 } MuonSchemeType;
 ```
 
-No scope rank, `scheme` or `outer`; its `rank` is the header's. Interned on its binders, names included, and
-its matter.
+No scope rank, `scheme` or `outer`; its `rank` is the header's. Interned on
+its matter and its binders, names included. Built with
+`scheme_type_allocate(engine, argc)` and `scheme_type_activate`, or with
+`muon_scheme_type`.
 
 ### MuonInstanceType
 
 `MuonSchemeType *open_scheme` becomes:
 
 ```c
-  /// The rank of the scope instantiation creates implicit types in
-  size_t site;
+  size_t site; ///< The rank to instantiate into
 ```
+
+Its header's `rank` starts as `site`; extrusion lowers the `rank` of the copy
+it makes.
 
 ### MUON_EACH_TYPE
 
@@ -405,6 +426,7 @@ its matter.
 
 - `muon_bound_type(engine, depth, index)`.
 - `muon_scheme_type(engine, matter, argc, argv)`.
+- `muon_instance_type(engine, site, matter)`.
 - `scheme_open(inductor, scheme, argv)`, replacing `substitute`.
 
 ### Coercion kinds
@@ -429,6 +451,9 @@ its matter.
   instantiation, which already did. Linear in the paths that change.
 - Two numbers per type.
 - A type with loose bound types can't be printed without its binders' names.
+  `muon_type_debug` takes the chain of schemes around the type in
+  `MuonTypeDebugArgs::scheme`, and prints a bound type whose binder isn't in it
+  as `^depth.index`.
 - The opening table, and witnesses recorded by extrusion.
 
 ## Open questions

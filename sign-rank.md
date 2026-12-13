@@ -1,12 +1,14 @@
 # Ranks for schemes: what to undo
 
-Superseded by `bound-variables.md`, before any of its plan was implemented.
-The code is still in the state it described as current: a sign that isn't a
-`∀` expression's, and every scheme rebuilt by instantiation or extrusion,
-opens `SIZE_MAX`. These are the parts of that state `bound-variables.md`
+Superseded by `bound-variables.md`. These are the parts of the old state, in
+which a sign that isn't a `∀` expression's, and every scheme rebuilt by
+instantiation or extrusion, opens `SIZE_MAX`, that `bound-variables.md`
 removes or replaces.
 
-## Types (`header/muon/engine/type.h`, `source/engine/type.c`)
+The types are done; everything that uses them isn't, so the build is broken
+until it is.
+
+## Types (`header/muon/engine/type.h`, `source/engine/type.c`): done
 
 - `MuonVariableType` and its `scheme` pointer: split into `MuonBoundType`
   inside schemes and `MuonSkolemType` made by opening.
@@ -17,12 +19,21 @@ removes or replaces.
   charge-0 cursors to tell bound from free. Removed; a scheme's rank is the max
   of its matter's and bounds', at construction.
 - `MuonType::newrank`: renamed `rank`.
-- `MuonInstanceType::open_scheme`: becomes `instance_rank`.
+- `MuonInstanceType::open_scheme`: became `site`.
+- `scheme_rank()` (`source/engine/type.h`): removed.
 
-## Inductor (`source/inductor/`)
+## Users of the old types: not done
 
-- `Inductor::open_scheme` (`common.h`) and `scheme_rank()`
-  (`source/engine/type.h`): becomes `size_t rank`.
+- `source/standard.c`: builds its scheme with `scheme_type_allocate(engine,
+  NULL, 1)` and `muon_variable_type`. Becomes `muon_scheme_type` over
+  `Bound(0, 0)`.
+- `reduce_type` (`reduce.c`): its `MUON_VARIABLE_TYPE` case, and its
+  `newrank` comparison in `reduce_implicit_type`.
+
+## Inductor (`source/inductor/`): not done
+
+- `Inductor::open_scheme` (`common.h`), and each `scheme_rank()` call, which
+  no longer exists: becomes `size_t rank`.
 - `scheme_sign_continue` (`node.c`): ranks a `∀` expression's sign as a scope
   (`outer`, `rank + 1`) when it's allocated. `scheme_sign_return` tells a
   nested sign from an outermost one by `rank == SIZE_MAX`.
