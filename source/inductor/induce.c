@@ -300,6 +300,9 @@ static MuonType *extrude(
 int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
   assert(source->tag != MUON_INSTANCE_TYPE);
 
+  // A bound type only ever exists inside the scheme that binds it
+  assert(source->loose == 0 && target->loose == 0);
+
   // A scheme type shouldn't appear as a target unless we're dealing with a
   // higher ranked type, which we don't support at the moment
   assert(target->tag != MUON_SCHEME_TYPE);
@@ -307,11 +310,11 @@ int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
   // Whatever moves into an implicit type or an instantiation site is extruded
   // to its rank
   if ((target->tag == MUON_IMPLICIT_TYPE || target->tag == MUON_INSTANCE_TYPE)
-      && source->newrank > target->newrank) {
-    if ((source = extrude(inductor, source, target->newrank, 0, NULL)) == NULL)
+      && source->rank > target->rank) {
+    if ((source = extrude(inductor, source, target->rank, 0, NULL)) == NULL)
       return -1;
-  } else if (is_implicit_type(source) && target->newrank > source->newrank) {
-    if ((target = extrude(inductor, target, source->newrank, 1, NULL)) == NULL)
+  } else if (is_implicit_type(source) && target->rank > source->rank) {
+    if ((target = extrude(inductor, target, source->rank, 1, NULL)) == NULL)
       return -1;
   }
 
@@ -366,18 +369,18 @@ int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
     return 0;
   }
 
-  // A variable is read as its bounds, ub(V) on the left and lb(V) on the right,
-  // except against itself
-  MuonVariableType *source_variable = muon_type_cast(source, source_variable);
-  MuonVariableType *target_variable = muon_type_cast(target, target_variable);
-  if (source_variable != NULL || target_variable != NULL) {
+  // A skolem type is read as its bounds, ub(ρ) on the left and lb(ρ) on the
+  // right, except against itself
+  MuonSkolemType *source_skolem = muon_type_cast(source, source_skolem);
+  MuonSkolemType *target_skolem = muon_type_cast(target, target_skolem);
+  if (source_skolem != NULL || target_skolem != NULL) {
     MuonType *next_source = source;
-    if (source_variable != NULL)
-      next_source = source_variable->meet;
+    if (source_skolem != NULL)
+      next_source = source_skolem->meet;
 
     MuonType *next_target = target;
-    if (target_variable != NULL)
-      next_target = target_variable->join;
+    if (target_skolem != NULL)
+      next_target = target_skolem->join;
 
     return coerce(inductor, next_source, next_target);
   }
@@ -430,8 +433,8 @@ int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
 
     MuonSchemeType *scheme_type;
     if ((scheme_type = muon_type_cast(source, scheme_type)) != NULL) {
-      MuonSchemeType *scope = instance_type->open_scheme;
-      if ((next = scheme_instance(inductor, scheme_type, scope)) == NULL)
+      size_t site = instance_type->site;
+      if ((next = scheme_instance(inductor, scheme_type, site)) == NULL)
         return -1;
     }
 

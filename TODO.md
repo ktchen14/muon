@@ -5,7 +5,7 @@
 Implementing `bound-variables.md` far enough to do what the old design did.
 Every binder today is one variable (the detector announces only `argv[0]`),
 bounded by `⊥` and `⊤` (`scheme_sign_return` gives no others). The build is
-broken until steps 5 to 7 are done.
+broken until steps 6 and 7 are done.
 
 Done:
 
@@ -26,17 +26,13 @@ Done:
    opening table's job for now. `scheme_expr_return` reopens the matter with
    the members' `ρ`, restrains the body to it, leaves the scope (`rank--`), and
    returns the sign's scheme.
+5. **`coerce`** (`induce.c`): asserts both sides are closed, reads a skolem
+   type as its bounds (as it read a variable), and instantiates a scheme at the
+   `Instance`'s `site`. It still asserts the target isn't a scheme: M <: P is
+   out of scope.
 
 To do:
 
-5. **`coerce`** (`induce.c`):
-   - Assert `loose == 0` on both sides.
-   - `newrank` becomes `rank`.
-   - The variable rule (read as its bounds, except against itself) becomes the
-     skolem rule.
-   - The `Instance` case calls `scheme_instance(inductor, scheme,
-     instance_type->site)`.
-   - Still assert the target isn't a scheme: M <: P is out of scope.
 6. **`extrude`** (`induce.c`):
    - Drop `Frame` and the `frame` parameter, and the `frame == NULL` case of
      the memo lookup.
