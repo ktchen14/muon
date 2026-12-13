@@ -20,7 +20,7 @@ MuonType *scheme_open(
 
   switch ON_ABSTRACT_TYPE(type) {
     case IS_CONCRETE_TYPE(MuonBoundType *bound_type)
-      assert(bound_type->depth == n);
+      assert(bound_type->as_type.loose == n + 1);
       assert(argv[bound_type->index]->loose == 0);
       return argv[bound_type->index];
 

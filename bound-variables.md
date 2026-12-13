@@ -346,15 +346,14 @@ typedef const struct MuonType {
 ### MuonBoundType (new)
 
 ```c
-/// A bound variable: the index-th variable of the scheme depth binders out
 typedef const struct MuonBoundType {
   MUON_TYPE_HEADER;
-  size_t depth;
   size_t index;
 } MuonBoundType;
 ```
 
-Interned.
+Interned. Its depth isn't stored: it's `loose - 1`, so `Bound(depth, index)`
+is `muon_bound_type(engine, depth + 1, index)`.
 
 ### MuonSkolemType (was MuonVariableType)
 
@@ -424,7 +423,7 @@ and extrusion makes a copy with the same `site` at a lower `rank`.
 
 ### Functions
 
-- `muon_bound_type(engine, depth, index)`.
+- `muon_bound_type(engine, loose, index)`.
 - `muon_scheme_type(engine, matter, argc, argv)`.
 - `muon_instance_type(engine, rank, site, matter)`.
 - `scheme_open(inductor, scheme, argv)`, replacing `substitute`.

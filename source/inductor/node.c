@@ -430,9 +430,10 @@ MUON_HINT(nonnull) static MuonType *name_sign_return(
   if (target->tag != MUON_SCHEME_MEMBER_NODE)
     return node_type(inductor, target);
 
-  // A variable of a sign this one is in is a bound type, of the depth of the
-  // signs between them. Each ancestor's cursor still points at its parent.
-  size_t depth = 0;
+  // A variable of a sign this one is in is a bound type, whose loose is one
+  // more than the number of signs between them. Each ancestor's cursor still
+  // points at its parent.
+  size_t loose = 1;
   MuonNode *node = &sign->as_node;
   while ((node = node_cursor(node)->node) != NULL) {
     MuonSchemeSign *scheme_sign;
@@ -444,11 +445,11 @@ MUON_HINT(nonnull) static MuonType *name_sign_return(
         continue;
 
       MuonBoundType *result;
-      if ((result = muon_bound_type(inductor->engine, depth, i)) == NULL)
+      if ((result = muon_bound_type(inductor->engine, loose, i)) == NULL)
         return NULL;
       return &result->as_type;
     }
-    depth++;
+    loose++;
   }
 
   // Otherwise it's a variable of a ∀ expression this is in the body of
@@ -497,7 +498,7 @@ MUON_HINT(nonnull) static MuonType *scheme_member_return(
       continue;
 
     MuonBoundType *result;
-    if ((result = muon_bound_type(inductor->engine, 0, i)) == NULL)
+    if ((result = muon_bound_type(inductor->engine, 1, i)) == NULL)
       return NULL;
     return &result->as_type;
   }

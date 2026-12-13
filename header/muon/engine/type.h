@@ -58,10 +58,15 @@ typedef const struct MuonType {
 /// The header that each MuonType subtype must have
 #define MUON_TYPE_HEADER struct MuonType as_type
 
-/// A bound variable: the index-th variable of the scheme depth binders out
+/**
+ * @brief A bound variable: the index-th variable of the scheme loose - 1
+ * binders out
+ *
+ * Its depth, the number of binders between it and that scheme, is one less
+ * than its loose, so it isn't stored.
+ */
 typedef const struct MuonBoundType {
   MUON_TYPE_HEADER;
-  size_t depth;
   size_t index;
 } MuonBoundType;
 
@@ -146,9 +151,9 @@ static inline MuonType *muon_type_cast(MuonType *type, MuonTypeTag tag) {
   (typeof(concrete)) muon_type_cast((type), MUON_TYPE_TAG(typeof(concrete))) \
 )
 
-/// Create a bound type, the @a index th variable of the scheme @a depth binders
-/// out, in the @a engine
-MuonBoundType *muon_bound_type(MuonEngine *engine, size_t depth, size_t index)
+/// Create a bound type of the @a loose, the @a index th variable of the scheme
+/// @a loose - 1 binders out, in the @a engine
+MuonBoundType *muon_bound_type(MuonEngine *engine, size_t loose, size_t index)
   MUON_HINT_SUFFIX(nonnull);
 
 MuonCoreType *muon_core_type(

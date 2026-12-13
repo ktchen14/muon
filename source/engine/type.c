@@ -48,20 +48,20 @@ static inline MuonType *assign_type(MuonEngine *engine, struct MuonType *type) {
 }
 
 MuonBoundType *muon_bound_type(
-    MuonEngine *engine, size_t depth, size_t index) {
-  Hash hash = hash_object(depth);
+    MuonEngine *engine, size_t loose, size_t index) {
+  // A bound type always points past itself
+  assert(loose > 0);
+
+  Hash hash = hash_object(loose);
   hash = hash_extend(hash, index);
   hash = type_hash(MUON_BOUND_TYPE, hash);
 
   MuonBoundType *next;
   size_t i;
   for (i = 0; (next = stator_search(engine, hash, &i)) != NULL; i++) {
-    if (next->depth == depth && next->index == index)
+    if (next->as_type.loose == loose && next->index == index)
       return next;
   }
-
-  // A depth of SIZE_MAX would overflow loose
-  assert(depth < SIZE_MAX);
 
   struct MuonBoundType *result;
   if ((result = type_allocate(engine, sizeof(MuonBoundType))) == NULL)
@@ -71,9 +71,8 @@ MuonBoundType *muon_bound_type(
       .tag = MUON_BOUND_TYPE,
       .explicit = 1,
       .engine = engine,
-      .loose = depth + 1,
+      .loose = loose,
     },
-    .depth = depth,
     .index = index,
   };
 
@@ -472,11 +471,12 @@ void (muon_type_debug)(MuonType *type, struct MuonTypeDebugArgs args) { //-
     case IS_CONCRETE_TYPE(MuonBoundType *bound_type) {
       // Find the scheme that binds it, if it encloses this type
       const struct MuonTypeDebugScheme *scheme = args.scheme;
-      for (size_t i = 0; scheme != NULL && i < bound_type->depth; i++)
+      size_t loose = bound_type->as_type.loose;
+      for (size_t i = 1; scheme != NULL && i < loose; i++)
         scheme = scheme->outer;
 
       if (scheme == NULL || bound_type->index >= scheme->scheme->argc) {
-        debug("^%zu.%zu", bound_type->depth, bound_type->index);
+        debug("^%zu.%zu", loose - 1, bound_type->index);
         break;
       }
 
