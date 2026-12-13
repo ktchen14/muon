@@ -4,261 +4,141 @@
 #include "induce.h"
 
 #include <assert.h>
-#include <errno.h>
 #include <stddef.h>
-#include <stdlib.h>
-
-// TODO: this is indexed by type id, so its size is the number of types in the
-// engine. Since all polymorphism is written, the types an instantiation copies
-// are fixed when the scheme is built: each variable, and each type in the
-// matter (or a bound) that contains a variable, including each nested scheme
-// and its variables. Precompute this list in each scheme, in post-order, with
-// each entry referring to its copied children by position in the list. An
-// instantiation then allocates exactly that many entries (possibly packed into
-// a MuonInstance) and fills them in order. Don't store the position in the
-// type itself: a type such as a → b in ∀a. …
-// (∀b. a → b) … belongs to the list of both schemes, since the inner scheme can
-// be instantiated directly in the outer scheme's body, where a is rigid.
-
-/// The substitution made by one instantiation, indexed by type id
-typedef struct {
-  MuonSchemeType *source; ///< The scheme being instantiated
-  size_t length;
-  MuonType *image[] MUON_HINT(counted_by(length));
-} Substitution;
 
 // NOLINTNEXTLINE(misc-no-recursion)
-static MuonType *substitute(
-    Inductor *inductor, Substitution *substitution, MuonType *type);
-
-/// Substitute into each of the @a argc types in @a argv, storing each result
-/// in @a result, and return whether any of them changed (or -1 on error)
-// NOLINTNEXTLINE(misc-no-recursion)
-static int substitute_argv(
-    Inductor *inductor,
-    Substitution *substitution,
-    size_t argc,
-    MuonType *const argv[/* argc */],
-    MuonType *result[/* argc */]) {
-  int change = 0;
-  for (size_t i = 0; i < argc; i++) {
-    if ((result[i] = substitute(inductor, substitution, argv[i])) == NULL)
-      return -1;
-    change |= result[i] != argv[i];
-  }
-  return change;
-}
-
-/// Return the image of the @a scheme in the @a substitution, or NULL if the
-/// @a scheme isn't under the scheme being instantiated
-static MuonSchemeType *scheme_image(
-    Substitution *substitution, MuonSchemeType *scheme) {
-  if (scheme == NULL || scheme->as_type.id >= substitution->length)
-    return NULL;
-
-  MuonType *image;
-  if ((image = substitution->image[scheme->as_type.id]) == NULL)
-    return NULL;
-
-  // The image of a nested sign is its allocation, recorded before its matter
-  // is substituted, so that a sign nested in it can find its new parent
-  MuonSchemeType *scheme_type = muon_type_cast(image, scheme_type);
-  assert(scheme_type != NULL);
-  return scheme_type;
-}
-
-/// Return the @a type with the @a substitution applied. A type that contains a
-/// substituted variable is rebuilt, and so is each sign nested in the scheme
-/// being instantiated; anything else, including each implicit type, is shared.
-// NOLINTNEXTLINE(misc-no-recursion)
-static MuonType *substitute(
-    Inductor *inductor, Substitution *substitution, MuonType *type) {
+MuonType *scheme_open(
+    Inductor *inductor, MuonType *type, size_t n, MuonType *const argv[]) {
   MuonEngine *engine = inductor->engine;
 
-  // A type created during this substitution contains no substituted variable
-  if (type->id >= substitution->length)
+  // The scheme being opened is closed, so nothing in it points past it
+  assert(type->loose <= n + 1);
+
+  // Nothing in the type points at the scheme being opened
+  if (type->loose <= n)
     return type;
 
-  MuonType *result;
-  if ((result = substitution->image[type->id]) != NULL)
-    return result;
-
   switch ON_ABSTRACT_TYPE(type) {
+    case IS_CONCRETE_TYPE(MuonBoundType *bound_type)
+      assert(bound_type->depth == n);
+      assert(argv[bound_type->index]->loose == 0);
+      return argv[bound_type->index];
+
     case IS_CONCRETE_TYPE(MuonCoreType *core_type) {
       size_t argc = core_argc(core_type->core);
-      MuonType *argv[argc + 1];
-      int change;
-      if ((change = substitute_argv(
-               inductor, substitution, argc, core_type->argv, argv))
-          < 0)
-        return NULL;
-      if (!change) {
-        result = type;
-        break;
+      MuonType *result_argv[argc + 1];
+      for (size_t i = 0; i < argc; i++) {
+        MuonType *argument = core_type->argv[i];
+        if ((result_argv[i] = scheme_open(inductor, argument, n, argv)) == NULL)
+          return NULL;
       }
 
-      MuonCoreType *core_result;
-      if ((core_result = muon_core_type(engine, core_type->core, argv)) == NULL)
+      MuonCoreType *result;
+      if ((result = muon_core_type(engine, core_type->core, result_argv))
+          == NULL)
         return NULL;
-      result = &core_result->as_type;
-      break;
+      return &result->as_type;
     }
 
-    case MUON_IMPLICIT_TYPE:
-    case MUON_VARIABLE_TYPE:
-      // A variable being instantiated is already in the substitution
-      result = type;
-      break;
-
-    case MUON_INSTANCE_TYPE:
-      // An instantiation site is never a child of another type
-      __builtin_unreachable();
-
     case IS_CONCRETE_TYPE(MuonJoinType *join_type) {
-      MuonType *argv[join_type->argc + 1];
-      int change;
-      if ((change = substitute_argv(
-               inductor, substitution, join_type->argc, join_type->argv, argv))
-          < 0)
-        return NULL;
-      if (!change) {
-        result = type;
-        break;
+      MuonType *result_argv[join_type->argc + 1];
+      for (size_t i = 0; i < join_type->argc; i++) {
+        MuonType *argument = join_type->argv[i];
+        if ((result_argv[i] = scheme_open(inductor, argument, n, argv)) == NULL)
+          return NULL;
       }
 
-      MuonJoinType *join_result;
-      if ((join_result = muon_join_type(engine, join_type->argc, argv)) == NULL)
+      MuonJoinType *result;
+      if ((result = muon_join_type(engine, join_type->argc, result_argv))
+          == NULL)
         return NULL;
-      result = &join_result->as_type;
-      break;
+      return &result->as_type;
     }
 
     case IS_CONCRETE_TYPE(MuonMeetType *meet_type) {
-      MuonType *argv[meet_type->argc + 1];
-      int change;
-      if ((change = substitute_argv(
-               inductor, substitution, meet_type->argc, meet_type->argv, argv))
-          < 0)
-        return NULL;
-      if (!change) {
-        result = type;
-        break;
+      MuonType *result_argv[meet_type->argc + 1];
+      for (size_t i = 0; i < meet_type->argc; i++) {
+        MuonType *argument = meet_type->argv[i];
+        if ((result_argv[i] = scheme_open(inductor, argument, n, argv)) == NULL)
+          return NULL;
       }
 
-      MuonMeetType *meet_result;
-      if ((meet_result = muon_meet_type(engine, meet_type->argc, argv)) == NULL)
+      MuonMeetType *result;
+      if ((result = muon_meet_type(engine, meet_type->argc, result_argv))
+          == NULL)
         return NULL;
-      result = &meet_result->as_type;
-      break;
+      return &result->as_type;
     }
 
     case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type) {
-      // A sign nested in the scheme being instantiated is rebuilt, with fresh
-      // variables. Its parent becomes the image of its parent, or NULL if that
-      // was the scheme being instantiated, which has no image.
-      // TODO: rebuild it only if something inside it changes
-      MuonSchemeType *parent = scheme_type->scheme;
-      if (parent == substitution->source)
-        parent = NULL;
-      else if ((parent = scheme_image(substitution, parent)) == NULL) {
-        result = type;
-        break;
-      }
-
-      struct MuonSchemeType *allocation;
-      if ((allocation = scheme_type_allocate(engine, parent, scheme_type->argc))
-          == NULL)
-        return NULL;
-      substitution->image[type->id] = &allocation->as_type;
-
+      // A nested scheme is one more binder out from what's inside it
+      MuonBinder result_argv[scheme_type->argc + 1];
       for (size_t i = 0; i < scheme_type->argc; i++) {
-        MuonVariableType *variable = scheme_type->argv[i];
-
-        // TODO: a bound is substituted before the variable it bounds exists,
-        // so a bound can't yet mention a variable of its own scheme
-        MuonType *join, *meet;
-        if ((join = substitute(inductor, substitution, variable->join)) == NULL)
-          return NULL;
-        if ((meet = substitute(inductor, substitution, variable->meet)) == NULL)
-          return NULL;
-
-        MuonVariableType *argument;
-        if ((argument = muon_variable_type(
-                 engine, allocation, variable->name, join, meet))
+        MuonBinder binder = scheme_type->argv[i];
+        if ((binder.join = scheme_open(inductor, binder.join, n + 1, argv))
             == NULL)
           return NULL;
-        allocation->argv[i] = argument;
-        substitution->image[variable->as_type.id] = &argument->as_type;
+        if ((binder.meet = scheme_open(inductor, binder.meet, n + 1, argv))
+            == NULL)
+          return NULL;
+        result_argv[i] = binder;
       }
 
-      if ((allocation->matter = substitute(
-               inductor, substitution, scheme_type->matter))
+      MuonType *matter = scheme_type->matter;
+      if ((matter = scheme_open(inductor, matter, n + 1, argv)) == NULL)
+        return NULL;
+
+      MuonSchemeType *result;
+      if ((result = muon_scheme_type(
+               engine, matter, scheme_type->argc, result_argv))
           == NULL)
         return NULL;
-
-      MuonSchemeType *scheme_result;
-      if ((scheme_result = scheme_type_activate(allocation)) == NULL)
-        return NULL;
-      result = &scheme_result->as_type;
-      break;
+      return &result->as_type;
     }
-  }
 
-  return substitution->image[type->id] = result;
+    // Each of these is closed, so it was returned above
+    case MUON_IMPLICIT_TYPE:
+    case MUON_INSTANCE_TYPE:
+    case MUON_SKOLEM_TYPE:
+      __builtin_unreachable();
+  }
 }
 
 MuonType *scheme_instance(
-    Inductor *inductor, MuonSchemeType *scheme, MuonSchemeType *scope) {
+    Inductor *inductor, MuonSchemeType *scheme, size_t site) {
   MuonEngine *engine = inductor->engine;
 
-  size_t length = as_engine(engine)->type_number;
-  size_t size = length;
-  if (struct_size_overflow(Substitution, image, &size))
-    return errno = ENOMEM, NULL;
+  assert(scheme->as_type.loose == 0);
 
-  Substitution *substitution;
-  if ((substitution = malloc(size)) == NULL)
-    return NULL;
-  substitution->source = scheme;
-  substitution->length = length;
-  for (size_t i = 0; i < length; i++)
-    substitution->image[i] = NULL;
-
+  // Each variable becomes a fresh implicit type α at the site
+  MuonType *argv[scheme->argc + 1];
   for (size_t i = 0; i < scheme->argc; i++) {
     MuonImplicitType *argument;
-    if ((argument = muon_implicit_type(engine, scheme_rank(scope))) == NULL)
-      goto except;
-    substitution->image[scheme->argv[i]->as_type.id] = &argument->as_type;
+    if ((argument = muon_implicit_type(engine, site)) == NULL)
+      return NULL;
+    argv[i] = &argument->as_type;
   }
 
   // ∀(L <: a <: U), restrain L <: α <: U where α is the instance of a
   for (size_t i = 0; i < scheme->argc; i++) {
-    MuonVariableType *variable = scheme->argv[i];
-    MuonType *argument = substitution->image[variable->as_type.id];
+    MuonBinder binder = scheme->argv[i];
 
-    if (!is_bottom_type(variable->join)) {
+    if (!is_bottom_type(binder.join)) {
       MuonType *join;
-      if ((join = substitute(inductor, substitution, variable->join)) == NULL)
-        goto except;
-      if (coerce(inductor, join, argument) == -1)
-        goto except;
+      if ((join = scheme_open(inductor, binder.join, 0, argv)) == NULL)
+        return NULL;
+      if (coerce(inductor, join, argv[i]) == -1)
+        return NULL;
     }
 
-    if (!is_object_type(variable->meet)) {
+    if (!is_object_type(binder.meet)) {
       MuonType *meet;
-      if ((meet = substitute(inductor, substitution, variable->meet)) == NULL)
-        goto except;
-      if (coerce(inductor, argument, meet) == -1)
-        goto except;
+      if ((meet = scheme_open(inductor, binder.meet, 0, argv)) == NULL)
+        return NULL;
+      if (coerce(inductor, argv[i], meet) == -1)
+        return NULL;
     }
   }
 
-  MuonType *result;
-  if ((result = substitute(inductor, substitution, scheme->matter)) == NULL)
-    goto except;
-  return free(substitution), result;
-
-except:
-  free(substitution);
-  return NULL;
+  return scheme_open(inductor, scheme->matter, 0, argv);
 }
