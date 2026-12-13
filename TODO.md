@@ -2,10 +2,9 @@
 
 ## Bound variables
 
-Implementing `bound-variables.md` far enough to do what the old design did.
+Implemented `bound-variables.md` far enough to do what the old design did.
 Every binder today is one variable (the detector announces only `argv[0]`),
-bounded by `⊥` and `⊤` (`scheme_sign_return` gives no others). The build is
-broken until step 7 is done.
+bounded by `⊥` and `⊤` (`scheme_sign_return` gives no others).
 
 Done:
 
@@ -33,14 +32,16 @@ Done:
 6. **`extrude`** (`induce.c`): no `Frame`. A scheme is rebuilt like a core
    type, from its extruded matter and bounds; a bound type's rank is 0, so it's
    never reached. A skolem type decays as a variable did, and the copy of an
-   `Instance` keeps its `site`. The roots come from `coerce`, which asserts
-   they're closed.
+   `Instance` keeps its `site`. Every extrusion is cached in one array keyed
+   `(type, rank, charge)`, searched linearly. The roots come from `coerce`,
+   which asserts they're closed.
 
-To do:
-
-7. **`standard.c`**: `list_head` becomes `muon_scheme_type(engine, [Bound(0,0)]
-   → Bound(0,0), 1, {t, ⊥, ⊤})`.
-8. **Check**: build, run `ctest`, and run `sample.muon`.
+7. **`standard.c`**: `list_head` is a scheme over `Bound(0, 0)`.
+8. **Check**: it builds. `basic_tests.txt` fails as it did before, since it
+   still writes `define`. `sample.muon` aborts as it did before:
+   `id = ∀(t: t -> *) lambda x = x` gives its hole `⊤` (the second validity
+   case in `bound-variables.md`), so `id2` and `e`, which need `id x` to be a
+   `t` or an `Integer`, are rejected. With `t -> t` they check.
 
 Not needed yet:
 
