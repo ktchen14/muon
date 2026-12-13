@@ -5,7 +5,7 @@
 Implementing `bound-variables.md` far enough to do what the old design did.
 Every binder today is one variable (the detector announces only `argv[0]`),
 bounded by `⊥` and `⊤` (`scheme_sign_return` gives no others). The build is
-broken until steps 4 to 7 are done.
+broken until steps 5 to 7 are done.
 
 Done:
 
@@ -20,18 +20,15 @@ Done:
    cursors): a variable of a sign on that chain is `Bound(depth, index)`, and
    any other variable is its member's node type. A member's node type is
    `Bound(0, index)` until its ∀ expression opens it.
+4. **The ∀ expression** (`node.c`): `scheme_expr_next` enters the body's
+   scope (`rank++`), makes a skolem type `ρ` per binder at that rank, with its
+   bounds opened, and sets each member's node type to its `ρ`. That does the
+   opening table's job for now. `scheme_expr_return` reopens the matter with
+   the members' `ρ`, restrains the body to it, leaves the scope (`rank--`), and
+   returns the sign's scheme.
 
 To do:
 
-4. **The ∀ expression** (`node.c`):
-   - `scheme_expr_next`, after the sign: `rank++`, then a skolem type per
-     binder at the new rank (`skolem_type_allocate`, set the bounds,
-     `skolem_type_activate`). Each member node's type becomes its `ρ`, which
-     does the opening table's job for now.
-   - `scheme_expr_return`: `M' = scheme_open(inductor, S->matter, 0, ρ)`,
-     restrain the body to `M'`, `rank--`, and return `S`. Reopening gives the
-     same interned `M'`, since a sign has no `Instance` in it, so it needn't be
-     stored.
 5. **`coerce`** (`induce.c`):
    - Assert `loose == 0` on both sides.
    - `newrank` becomes `rank`.

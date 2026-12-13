@@ -2,6 +2,7 @@
 
 #include "common.h"
 #include "induce.h"
+#include "scheme.h"
 
 #include "../detector/detect.h"
 
@@ -14,6 +15,13 @@
 [[gnu::nonnull, gnu::pure, gnu::returns_nonnull]]
 static inline MuonType *node_type(const Inductor *inductor, MuonNode *node) {
   MuonType *result = node_source_type(inductor, node);
+  return assert(result != NULL), result;
+}
+
+/// Return the source type of the @a sign in the @a inductor
+[[gnu::nonnull, gnu::pure, gnu::returns_nonnull]]
+static inline MuonType *sign_result(const Inductor *inductor, MuonSign *sign) {
+  MuonType *result = node_source_type(inductor, &sign->as_node);
   return assert(result != NULL), result;
 }
 
@@ -109,7 +117,7 @@ MUON_HINT(nonnull) static MuonType *boolean_expr_return(
 
 MUON_HINT(nonnull) static MuonType *cast_expr_return(
     Inductor *inductor, MuonCastExpr *expr) {
-  MuonType *sign_type = node_type(inductor, &expr->sign->as_node);
+  MuonType *sign_type = sign_result(inductor, expr->sign);
   if (node_restrain(inductor, &expr->matter->as_node, sign_type) == NULL)
     return NULL;
   return sign_type;
@@ -235,29 +243,77 @@ MUON_HINT(nonnull) static MuonType *record_expr_return(
 
 MUON_HINT(nonnull) static const void *scheme_expr_next(
     Inductor *inductor, MuonSchemeExpr *node, MuonNode *next) {
-  if (next->tag != MUON_SCHEME_SIGN_NODE) {
-    MuonType *sign = node_type(inductor, &node->sign->as_node);
-    MuonSchemeType *scheme_type = muon_type_cast(sign, scheme_type);
-    assert(scheme_type != NULL);
+  MuonEngine *engine = inductor->engine;
 
-    // Open the body: the scheme was ranked as a scope when it was allocated
-    assert(scheme_type->outer == inductor->open_scheme);
-    assert(scheme_type->rank == scheme_rank(inductor->open_scheme) + 1);
-    inductor->open_scheme = scheme_type;
+  // Only open the body once the sign is built
+  if (next->tag == MUON_SCHEME_SIGN_NODE)
+    return node;
+
+  MuonType *sign_type = sign_result(inductor, &node->sign->as_sign);
+  MuonSchemeType *scheme_type = muon_type_cast(sign_type, scheme_type);
+  assert(scheme_type != NULL);
+  assert(scheme_type->argc == node->sign->argc);
+
+  // Enter the scope of the body
+  inductor->rank++;
+
+  // Allocate a skolem type ρ for each variable first, so a bound can mention
+  // any of them
+  struct MuonSkolemType *allocation[scheme_type->argc + 1];
+  MuonType *argv[scheme_type->argc + 1];
+  for (size_t i = 0; i < scheme_type->argc; i++) {
+    MuonName *name = scheme_type->argv[i].name;
+    if ((allocation[i] = skolem_type_allocate(engine, name, inductor->rank))
+        == NULL)
+      return NULL;
+    argv[i] = &allocation[i]->as_type;
   }
+
+  for (size_t i = 0; i < scheme_type->argc; i++) {
+    MuonBinder binder = scheme_type->argv[i];
+    if ((allocation[i]->join = scheme_open(inductor, binder.join, 0, argv))
+        == NULL)
+      return NULL;
+    if ((allocation[i]->meet = scheme_open(inductor, binder.meet, 0, argv))
+        == NULL)
+      return NULL;
+    if (skolem_type_activate(allocation[i]) == NULL)
+      return NULL;
+  }
+
+  // The body names each variable as its ρ
+  const size_t *offset = &inductor->node_offset[MUON_SCHEME_MEMBER_NODE];
+  for (size_t i = 0; i < scheme_type->argc; i++) {
+    MuonSchemeMember *member = node->sign->argv[i];
+    assert(*offset + member->as_node.id < offset[1]);
+    inductor->node[*offset + member->as_node.id].source = argv[i];
+  }
+
   return node;
 }
 
 MUON_HINT(nonnull) static MuonType *scheme_expr_return(
     Inductor *inductor, MuonSchemeExpr *node) {
-  MuonSchemeType *result = inductor->open_scheme;
+  MuonType *sign_type = sign_result(inductor, &node->sign->as_sign);
+  MuonSchemeType *scheme_type = muon_type_cast(sign_type, scheme_type);
+  assert(scheme_type != NULL);
 
-  // The body check is at the rank of the body, so close it only afterward
-  if (node_restrain(inductor, &node->matter->as_node, result->matter) == NULL)
+  // Open the matter with each variable's ρ. It's the same as when the body was
+  // opened, since a sign has no instantiation site in it.
+  MuonType *argv[scheme_type->argc + 1];
+  for (size_t i = 0; i < scheme_type->argc; i++)
+    argv[i] = node_type(inductor, &node->sign->argv[i]->as_node);
+
+  MuonType *scheme_matter = scheme_type->matter;
+  if ((scheme_matter = scheme_open(inductor, scheme_matter, 0, argv)) == NULL)
     return NULL;
 
-  inductor->open_scheme = result->outer;
-  return &result->as_type;
+  // The body check is at the rank of the body, so leave it only afterward
+  if (node_restrain(inductor, &node->matter->as_node, scheme_matter) == NULL)
+    return NULL;
+
+  inductor->rank--;
+  return sign_type;
 }
 
 MUON_HINT(nonnull) static MuonType *switch_case_return(
@@ -453,15 +509,20 @@ MUON_HINT(nonnull) static MuonType *scheme_sign_return(
   MuonEngine *engine = inductor->engine;
   MuonType *join = &as_engine(engine)->bottom_type->as_type;
   MuonType *meet = &as_engine(engine)->object_type->as_type;
+  MuonType *matter = sign_result(inductor, sign->matter);
 
-  MuonBinder argv[sign->argc + 1];
-  for (size_t i = 0; i < sign->argc; i++)
-    argv[i] = (MuonBinder) {sign->argv[i]->name, join, meet};
+  struct MuonSchemeType *allocation;
+  if ((allocation = scheme_type_allocate(engine, sign->argc)) == NULL)
+    return NULL;
 
-  MuonType *matter = node_type(inductor, &sign->matter->as_node);
+  allocation->matter = matter;
+  for (size_t i = 0; i < sign->argc; i++) {
+    MuonBinder argument = {sign->argv[i]->name, join, meet};
+    allocation->argv[i] = argument;
+  }
 
   MuonSchemeType *result;
-  if ((result = muon_scheme_type(engine, matter, sign->argc, argv)) == NULL)
+  if ((result = scheme_type_activate(allocation)) == NULL)
     return NULL;
   return &result->as_type;
 }
