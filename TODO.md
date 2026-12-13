@@ -4,8 +4,8 @@
 
 Implementing `bound-variables.md` far enough to do what the old design did.
 Every binder today is one variable (the detector announces only `argv[0]`),
-bounded by `⊥` and `⊤` (`scheme_member_return` gives no others). The build is
-broken until steps 3 to 7 are done.
+bounded by `⊥` and `⊤` (`scheme_sign_return` gives no others). The build is
+broken until steps 4 to 7 are done.
 
 Done:
 
@@ -14,21 +14,15 @@ Done:
 2. **`scheme_open`** (`scheme.c`): replaces `substitute`. `scheme_instance`
    opens a scheme with fresh implicit types at the site, and restrains each to
    its opened bounds unless they're `⊥` or `⊤`.
+3. **Signs** (`node.c`): a sign is built with `muon_scheme_type`, each binder
+   a member's name with `⊥` and `⊤`, and nothing is pushed while it's built.
+   `name_sign_return` walks up from a name through its ancestors (the node
+   cursors): a variable of a sign on that chain is `Bound(depth, index)`, and
+   any other variable is its member's node type. A member's node type is
+   `Bound(0, index)` until its ∀ expression opens it.
 
 To do:
 
-3. **Signs** (`node.c`):
-   - `scheme_sign_continue` and `scheme_sign_return`: nothing is pushed. On
-     return the sign is built with `muon_scheme_type(engine, matter, argc,
-     binders)`, each binder a member's name with `⊥` and `⊤`.
-   - `scheme_member_return`: no longer makes a variable. Its node type is set
-     when its ∀ expression opens (step 4). Decide what it returns until then.
-   - `name_sign_return`: if the detector resolves a name to a scheme member,
-     walk up from the occurrence through its ancestors (the node cursors),
-     counting the scheme signs passed. If a sign on that chain binds the
-     member, the name is `muon_bound_type(engine, depth, index)`. If none does,
-     it's a member of an enclosing ∀ expression that's open, and the name is
-     that member's node type, its `ρ`.
 4. **The ∀ expression** (`node.c`):
    - `scheme_expr_next`, after the sign: `rank++`, then a skolem type per
      binder at the new rank (`skolem_type_allocate`, set the bounds,

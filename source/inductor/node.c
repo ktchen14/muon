@@ -17,15 +17,6 @@ static inline MuonType *node_type(const Inductor *inductor, MuonNode *node) {
   return assert(result != NULL), result;
 }
 
-/// Return the mutable allocation of the @a scheme
-static inline struct MuonSchemeType *unlock_scheme_type(
-    MuonSchemeType *scheme) {
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-  return (struct MuonSchemeType *) scheme;
-#pragma GCC diagnostic pop
-}
-
 /**
  * @brief Restrain the @a node to evaluate to a subtype of @a type
  *
@@ -345,7 +336,7 @@ MUON_HINT(nonnull) static MuonType *boolean_sign_return(
   return &result->as_type;
 }
 
-// A hole is created in the open scheme, not in the scheme of the sign it's
+// A hole is created at the rank of the open scope, not inside the sign it's
 // written in: it's shared by every instantiation of that sign.
 MUON_HINT(nonnull) static MuonType *implicit_sign_return(
     Inductor *inductor, MuonImplicitSign *sign) {
@@ -379,6 +370,32 @@ MUON_HINT(nonnull) static MuonType *name_sign_return(
     Inductor *inductor, MuonNameSign *sign) {
   MuonNode *target = detect_evince(inductor->detect, &sign->as_node);
   assert(target != NULL);
+
+  if (target->tag != MUON_SCHEME_MEMBER_NODE)
+    return node_type(inductor, target);
+
+  // A variable of a sign this one is in is a bound type, of the depth of the
+  // signs between them. Each ancestor's cursor still points at its parent.
+  size_t depth = 0;
+  MuonNode *node = &sign->as_node;
+  while ((node = node_cursor(node)->node) != NULL) {
+    MuonSchemeSign *scheme_sign;
+    if ((scheme_sign = muon_node_cast(node, scheme_sign)) == NULL)
+      continue;
+
+    for (size_t i = 0; i < scheme_sign->argc; i++) {
+      if (&scheme_sign->argv[i]->as_node != target)
+        continue;
+
+      MuonBoundType *result;
+      if ((result = muon_bound_type(inductor->engine, depth, i)) == NULL)
+        return NULL;
+      return &result->as_type;
+    }
+    depth++;
+  }
+
+  // Otherwise it's a variable of a ∀ expression this is in the body of
   return node_type(inductor, target);
 }
 
@@ -410,63 +427,41 @@ MUON_HINT(nonnull) static MuonType *record_sign_return(
   return &result->as_type;
 }
 
+// A variable is the bound type it is directly inside its sign, until its ∀
+// expression, if it has one, opens it. A name in a sign never reads this, since
+// name_sign_return finds the sign that binds it.
 MUON_HINT(nonnull) static MuonType *scheme_member_return(
     Inductor *inductor, MuonSchemeMember *node) {
-  MuonEngine *engine = inductor->engine;
-  MuonSchemeType *scheme = inductor->sign_scheme;
-  MuonName *name = node->name;
-  MuonType *join = &as_engine(engine)->bottom_type->as_type;
-  MuonType *meet = &as_engine(engine)->object_type->as_type;
+  MuonNode *parent = node_cursor(&node->as_node)->node;
+  MuonSchemeSign *scheme_sign = muon_node_cast(parent, scheme_sign);
+  assert(scheme_sign != NULL);
 
-  MuonVariableType *result;
-  if ((result = muon_variable_type(engine, scheme, name, join, meet)) == NULL)
-    return NULL;
-  return &result->as_type;
-}
+  for (size_t i = 0; i < scheme_sign->argc; i++) {
+    if (scheme_sign->argv[i] != node)
+      continue;
 
-MUON_HINT(nonnull) static MuonNode *scheme_sign_continue(
-    Inductor *inductor, MuonNode *node, MuonSchemeSign *next) {
-  MuonEngine *engine = inductor->engine;
-
-  // Push the sign: its parent is the sign it's nested in, if any
-  struct MuonSchemeType *allocation;
-  if ((allocation = scheme_type_allocate(
-           engine, inductor->sign_scheme, next->argc))
-      == NULL)
-    return NULL;
-  inductor->sign_scheme = allocation;
-
-  // The sign of a ∀ expression is a scope, opened in the open scheme. Rank it
-  // now, before its variables are created, since a variable's rank is the rank
-  // of its scheme.
-  if (node->tag == MUON_SCHEME_EXPR_NODE) {
-    assert(allocation->scheme == NULL);
-    allocation->outer = inductor->open_scheme;
-    allocation->rank = scheme_rank(inductor->open_scheme) + 1;
+    MuonBoundType *result;
+    if ((result = muon_bound_type(inductor->engine, 0, i)) == NULL)
+      return NULL;
+    return &result->as_type;
   }
-
-  return node_continue(node, &next->as_node);
+  __builtin_unreachable();
 }
 
 MUON_HINT(nonnull) static MuonType *scheme_sign_return(
     Inductor *inductor, MuonSchemeSign *sign) {
-  struct MuonSchemeType *allocation = inductor->sign_scheme;
+  MuonEngine *engine = inductor->engine;
+  MuonType *join = &as_engine(engine)->bottom_type->as_type;
+  MuonType *meet = &as_engine(engine)->object_type->as_type;
 
-  // Pop the sign: a ranked sign is outermost, and its scheme member isn't live
-  MuonSchemeType *parent = allocation->rank == SIZE_MAX ? allocation->scheme
-                                                        : NULL;
-  inductor->sign_scheme = parent == NULL ? NULL : unlock_scheme_type(parent);
+  MuonBinder argv[sign->argc + 1];
+  for (size_t i = 0; i < sign->argc; i++)
+    argv[i] = (MuonBinder) {sign->argv[i]->name, join, meet};
 
-  allocation->matter = node_type(inductor, &sign->matter->as_node);
-  for (size_t i = 0; i < sign->argc; i++) {
-    MuonType *argument = node_type(inductor, &sign->argv[i]->as_node);
-    MuonVariableType *variable_type = muon_type_cast(argument, variable_type);
-    assert(variable_type != NULL);
-    allocation->argv[i] = variable_type;
-  }
+  MuonType *matter = node_type(inductor, &sign->matter->as_node);
 
   MuonSchemeType *result;
-  if ((result = scheme_type_activate(allocation)) == NULL)
+  if ((result = muon_scheme_type(engine, matter, sign->argc, argv)) == NULL)
     return NULL;
   return &result->as_type;
 }
@@ -622,9 +617,6 @@ static MuonNode *on_continue(
   }
 
   switch ON_ABSTRACT_NODE(next) {
-    case IS_CONCRETE_NODE(MuonSchemeSign *scheme_sign)
-      return scheme_sign_continue(inductor, node, scheme_sign);
-
     case IS_CONCRETE_NODE(MuonDatatypeStmt *datatype_stmt)
       return datatype_stmt_continue(inductor, node, datatype_stmt);
 
