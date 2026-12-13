@@ -52,7 +52,8 @@ struct Inductor {
   Rule *edge;
 
   /// Each extrusion made so far, by the type it was extruded from (its root),
-  /// the rank it was extruded to, and the charge of the position it's in
+  /// the rank it was extruded to, and the charge of the position it's in. It's
+  /// searched linearly.
   size_t extrusion_length;
   size_t extrusion_volume;
   struct Extrusion {

@@ -82,26 +82,16 @@ static MuonType *extrude(
   if (type->rank <= rank)
     return type;
 
-  // An implicit type or an instantiation site is extruded from its root, once
-  // for each rank and charge
-  MuonType *root = type;
-  if (type->tag == MUON_IMPLICIT_TYPE || type->tag == MUON_INSTANCE_TYPE) {
-    for (size_t i = 0; i < inductor->extrusion_length; i++) {
-      if (inductor->extrusion[i].result == type) {
-        root = inductor->extrusion[i].root;
-        break;
-      }
-    }
-
-    for (size_t i = 0; i < inductor->extrusion_length; i++) {
-      struct Extrusion extrusion = inductor->extrusion[i];
-      if (extrusion.root == root && extrusion.rank == rank
-          && extrusion.charge == charge)
-        return extrusion.result;
-    }
+  // Each type is extruded once for each rank and charge
+  for (size_t i = 0; i < inductor->extrusion_length; i++) {
+    struct Extrusion extrusion = inductor->extrusion[i];
+    if (extrusion.root == type && extrusion.rank == rank
+        && extrusion.charge == charge)
+      return extrusion.result;
   }
 
-  switch ON_ABSTRACT_TYPE(root) {
+  MuonType *result;
+  switch ON_ABSTRACT_TYPE(type) {
     case IS_CONCRETE_TYPE(MuonCoreType *core_type) {
       MuonCore *core = core_type->core;
       struct MuonCoreType *allocation;
@@ -117,32 +107,33 @@ static MuonType *extrude(
           return NULL;
       }
 
-      MuonCoreType *result;
-      if ((result = core_type_activate(allocation)) == NULL)
+      MuonCoreType *core_result;
+      if ((core_result = core_type_activate(allocation)) == NULL)
         return NULL;
-      return extrusion_edge(inductor, type, &result->as_type, charge);
+      result = &core_result->as_type;
+      break;
     }
 
     case MUON_IMPLICIT_TYPE: {
       MuonImplicitType *copy;
       if ((copy = muon_implicit_type(engine, rank)) == NULL)
         return NULL;
-      MuonType *result = &copy->as_type;
+      result = &copy->as_type;
 
-      // Record the copy before linking it, in case the root is reached again
-      if (extrusion_record(inductor, root, rank, charge, result) == NULL)
+      // Record the copy before linking it, in case the type is reached again
+      if (extrusion_record(inductor, type, rank, charge, result) == NULL)
         return NULL;
 
-      // Link the copy to its root: root ⇒ copy if positive, otherwise copy ⇒
-      // root. A bound that reaches the root from now on moves into the copy
+      // Link the copy to the type: type ⇒ copy if positive, otherwise copy ⇒
+      // type. A bound that reaches the type from now on moves into the copy
       // along the link.
-      if (extrusion_edge(inductor, root, result, charge) == NULL)
+      if (extrusion_edge(inductor, type, result, charge) == NULL)
         return NULL;
 
-      // Each concrete bound the root already has on that side moves into the
+      // Each concrete bound the type already has on that side moves into the
       // copy, extruded. The copy has no other edge yet, so nothing follows from
       // these edges, and they're inserted directly.
-      RuleIterator it = rule_iterator(inductor, (Attitude) {root, charge});
+      RuleIterator it = rule_iterator(inductor, (Attitude) {type, charge});
       for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
         MuonType *bound = rule->vertex[charge];
         if (is_implicit_type(bound))
@@ -171,16 +162,15 @@ static MuonType *extrude(
           == NULL)
         return NULL;
 
-      // It's found from its root after this. No edge is drawn: both are the
-      // same instantiation operator, not two types of a value with a coercion
-      // between them.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wcast-qual"
       ((struct MuonType *) &instance_result->as_type)->rank = rank;
 #pragma GCC diagnostic pop
 
-      MuonType *result = &instance_result->as_type;
-      return extrusion_record(inductor, root, rank, charge, result);
+      // No edge is drawn: both are the same instantiation operator, not two
+      // types of a value with a coercion between them
+      result = &instance_result->as_type;
+      return extrusion_record(inductor, type, rank, charge, result);
     }
 
     case IS_CONCRETE_TYPE(MuonJoinType *join_type) {
@@ -194,10 +184,11 @@ static MuonType *extrude(
         allocation->argv[i] = argument;
       }
 
-      MuonJoinType *result;
-      if ((result = join_type_activate(allocation)) == NULL)
+      MuonJoinType *join_result;
+      if ((join_result = join_type_activate(allocation)) == NULL)
         return NULL;
-      return extrusion_edge(inductor, type, &result->as_type, charge);
+      result = &join_result->as_type;
+      break;
     }
 
     case IS_CONCRETE_TYPE(MuonMeetType *meet_type) {
@@ -211,10 +202,11 @@ static MuonType *extrude(
         allocation->argv[i] = argument;
       }
 
-      MuonMeetType *result;
-      if ((result = meet_type_activate(allocation)) == NULL)
+      MuonMeetType *meet_result;
+      if ((meet_result = meet_type_activate(allocation)) == NULL)
         return NULL;
-      return extrusion_edge(inductor, type, &result->as_type, charge);
+      result = &meet_result->as_type;
+      break;
     }
 
     case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type) {
@@ -241,25 +233,29 @@ static MuonType *extrude(
         return NULL;
       allocation->matter = matter;
 
-      MuonSchemeType *result;
-      if ((result = scheme_type_activate(allocation)) == NULL)
+      MuonSchemeType *scheme_result;
+      if ((scheme_result = scheme_type_activate(allocation)) == NULL)
         return NULL;
-      return extrusion_edge(inductor, type, &result->as_type, charge);
+      result = &scheme_result->as_type;
+      break;
     }
 
     case IS_CONCRETE_TYPE(MuonSkolemType *skolem_type) {
       // It decays: ub(ρ) if positive, lb(ρ) if negative
       MuonType *next = charge ? skolem_type->join : skolem_type->meet;
-      MuonType *result;
       if ((result = extrude(inductor, next, rank, charge)) == NULL)
         return NULL;
-      return extrusion_edge(inductor, type, result, charge);
+      break;
     }
 
     // Its rank is 0, so it was returned above
     case MUON_BOUND_TYPE:
       __builtin_unreachable();
   }
+
+  if (extrusion_edge(inductor, type, result, charge) == NULL)
+    return NULL;
+  return extrusion_record(inductor, type, rank, charge, result);
 }
 
 // NOLINTNEXTLINE(misc-no-recursion)
