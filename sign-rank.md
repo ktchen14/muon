@@ -9,7 +9,7 @@ removes or replaces.
 ## Types (`header/muon/engine/type.h`, `source/engine/type.c`)
 
 - `MuonVariableType` and its `scheme` pointer: split into `MuonBoundType`
-  inside schemes and `MuonRigidType` made by opening.
+  inside schemes and `MuonSkolemType` made by opening.
 - `MuonSchemeType::rank` (a scope rank, `SIZE_MAX` by default in
   `scheme_type_allocate`) and the `scheme`/`outer` union: removed. A scheme's
   `rank` is the header's.
@@ -27,7 +27,7 @@ removes or replaces.
   (`outer`, `rank + 1`) when it's allocated. `scheme_sign_return` tells a
   nested sign from an outermost one by `rank == SIZE_MAX`.
 - `scheme_expr_next` and `scheme_expr_return` (`node.c`): open and close the
-  sign as `open_scheme`. Replaced by opening the sign into rigid types at
+  sign as `open_scheme`. Replaced by opening the sign into skolem types at
   `rank + 1`.
 - `extrude` (`induce.c`): rebuilds a scheme with fresh variables, mapping its
   variables through a stack of `Frame`s, and leaves an outermost scheme alone

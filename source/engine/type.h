@@ -10,11 +10,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// Return the rank of the @a scheme as a scope, where a NULL scope has rank 0
-[[gnu::pure]] static inline size_t scheme_rank(MuonSchemeType *scheme) {
-  return scheme == NULL ? 0 : scheme->rank;
-}
-
 /// A type and charge
 typedef struct {
   MuonType *type; _Bool charge; //-
@@ -128,6 +123,9 @@ static _Thread_local const void *abstract_type;
 /// Return the <em>i</em>th type in the abstract type @a origin
 static inline Attitude type_at(Attitude origin, size_t i) {
   switch ON_ABSTRACT_TYPE(origin.type) {
+    case MUON_BOUND_TYPE:
+      return (Attitude) {};
+
     case IS_CONCRETE_TYPE(MuonCoreType *core_type)
       if (i < core_argc(core_type->core)) {
         MuonCoreMember member = core_at(core_type->core, i);
@@ -154,18 +152,18 @@ static inline Attitude type_at(Attitude origin, size_t i) {
         return (Attitude) {meet_type->argv[i], origin.charge};
       return (Attitude) {};
 
-    case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type)
-      if (i == 0)
-        return (Attitude) {scheme_type->matter, origin.charge};
-      return (Attitude) {};
-
-    case IS_CONCRETE_TYPE(MuonVariableType *variable_type)
+    case IS_CONCRETE_TYPE(MuonSkolemType *skolem_type)
       if (i == 0) {
         MuonType *next = (MuonType *[]) {
-          variable_type->join, variable_type->meet
+          skolem_type->join, skolem_type->meet
         }[origin.charge];
         return (Attitude) {next, origin.charge};
       }
+      return (Attitude) {};
+
+    case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type)
+      if (i == 0)
+        return (Attitude) {scheme_type->matter, origin.charge};
       return (Attitude) {};
   }
 }
@@ -188,9 +186,17 @@ struct MuonMeetType *meet_type_allocate(MuonEngine *engine, size_t argc)
 MuonMeetType *meet_type_activate(struct MuonMeetType *type)
   MUON_HINT_SUFFIX(nonnull);
 
-struct MuonSchemeType *scheme_type_allocate(
-    MuonEngine *engine, MuonSchemeType *scheme, size_t argc)
-  MUON_HINT_SUFFIX(nonnull(1));
+/// Allocate a skolem type named @a name at the @a rank, whose join and meet
+/// must be set before it's activated
+struct MuonSkolemType *skolem_type_allocate(
+    MuonEngine *engine, MuonName *name, size_t rank)
+  MUON_HINT_SUFFIX(nonnull);
+
+MuonSkolemType *skolem_type_activate(struct MuonSkolemType *type)
+  MUON_HINT_SUFFIX(nonnull);
+
+struct MuonSchemeType *scheme_type_allocate(MuonEngine *engine, size_t argc)
+  MUON_HINT_SUFFIX(nonnull);
 
 MuonSchemeType *scheme_type_activate(struct MuonSchemeType *type)
   MUON_HINT_SUFFIX(nonnull);

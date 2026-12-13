@@ -11,13 +11,14 @@
 /// Expands to emit(Title, lower, UPPER, ...) for each concrete subtype of
 /// MuonType
 #define MUON_EACH_TYPE(emit, ...) \
+  emit(BoundType, bound_type, BOUND_TYPE __VA_OPT__(,) __VA_ARGS__) \
   emit(CoreType, core_type, CORE_TYPE __VA_OPT__(,) __VA_ARGS__) \
   emit(ImplicitType, implicit_type, IMPLICIT_TYPE __VA_OPT__(,) __VA_ARGS__) \
   emit(InstanceType, instance_type, INSTANCE_TYPE __VA_OPT__(,) __VA_ARGS__) \
   emit(JoinType, join_type, JOIN_TYPE __VA_OPT__(,) __VA_ARGS__) \
   emit(MeetType, meet_type, MEET_TYPE __VA_OPT__(,) __VA_ARGS__) \
   emit(SchemeType, scheme_type, SCHEME_TYPE __VA_OPT__(,) __VA_ARGS__) \
-  emit(VariableType, variable_type, VARIABLE_TYPE __VA_OPT__(,) __VA_ARGS__)
+  emit(SkolemType, skolem_type, SKOLEM_TYPE __VA_OPT__(,) __VA_ARGS__)
 
 /// An enumeration over each concrete subtype of MuonType
 typedef enum {
@@ -33,9 +34,6 @@ enum {
 #undef MUON_EMIT
 };
 
-typedef const struct MuonSchemeType MuonSchemeType;
-typedef const struct MuonVariableType MuonVariableType;
-
 /**
  * @brief An abstract type
  *
@@ -48,14 +46,24 @@ typedef const struct MuonType {
   const MuonEngine *engine;
   size_t id;
 
-  /// The rank of this type: for an implicit type or an instantiation site, the
-  /// rank of the scope it's in; for a variable, the rank of the scope its
-  /// scheme opens; for any other type, the deepest rank of what's free in it
-  size_t newrank;
+  /// The deepest rank of what's free in this type: for an implicit type, a
+  /// skolem type or an instantiation site, its own rank
+  size_t rank;
+
+  /// One more than the greatest depth of a bound type in this type that points
+  /// past it, or 0 if this type is closed
+  size_t loose;
 } MuonType;
 
 /// The header that each MuonType subtype must have
 #define MUON_TYPE_HEADER struct MuonType as_type
+
+/// A bound variable: the index-th variable of the scheme depth binders out
+typedef const struct MuonBoundType {
+  MUON_TYPE_HEADER;
+  size_t depth;
+  size_t index;
+} MuonBoundType;
 
 typedef const struct MuonCoreType {
   MUON_TYPE_HEADER;
@@ -77,10 +85,7 @@ typedef const struct MuonImplicitType {
  */
 typedef const struct MuonInstanceType {
   MUON_TYPE_HEADER;
-
-  /// The scheme whose body was open at the site, or NULL if none was
-  MuonSchemeType *open_scheme;
-
+  size_t site; ///< The rank to instantiate into
   MuonType *matter;
 } MuonInstanceType;
 
@@ -98,45 +103,28 @@ typedef const struct MuonMeetType {
   MuonType *argv[] MUON_HINT(counted_by(argc));
 } MuonMeetType;
 
-/**
- * @brief A scheme type, ∀(a, b, … in matter)
- *
- */
-typedef const struct MuonSchemeType {
+/// A skolem: a fresh rigid variable, made by opening a scheme
+typedef const struct MuonSkolemType {
   MUON_TYPE_HEADER;
-
-  /// The rank of this scheme as a scope: one more than the rank of the scope
-  /// its body is opened in (a NULL scope has rank 0), or SIZE_MAX if its body
-  /// was never opened, in which case nothing can see its variables
-  size_t rank;
-
-  /// If the rank is SIZE_MAX, the scheme member is live; otherwise the outer
-  /// member is. A scheme whose body is opened is an outermost sign, so its
-  /// scheme member is NULL and no longer read by then.
-  union {
-    /// The scheme of the sign this one is nested in, or NULL if none is
-    MuonSchemeType *scheme;
-
-    /// The open scheme where this one's body was opened, or NULL if that's the
-    /// static scope
-    MuonSchemeType *outer;
-  };
-
-  MuonType *matter;
-  size_t argc;
-  MuonVariableType *argv[] MUON_HINT(counted_by(argc));
-} MuonSchemeType;
-
-typedef const struct MuonVariableType {
-  MUON_TYPE_HEADER;
-
-  /// The scheme that binds this variable
-  MuonSchemeType *scheme;
-
   MuonName *name;
   MuonType *join;
   MuonType *meet;
-} MuonVariableType;
+} MuonSkolemType;
+
+/// A binder in a scheme type
+typedef struct MuonBinder {
+  MuonName *name;
+  MuonType *join;
+  MuonType *meet;
+} MuonBinder;
+
+/// A scheme type, ∀(a, b, … in matter)
+typedef const struct MuonSchemeType {
+  MUON_TYPE_HEADER;
+  MuonType *matter;
+  size_t argc;
+  MuonBinder argv[] MUON_HINT(counted_by(argc));
+} MuonSchemeType;
 
 /// @internal Used to emit each branch in MUON_TYPE_TAG()
 #define MUON_TYPE_TAG_EMIT(Title, l, UPPER) , Muon##Title *: MUON_##UPPER
@@ -157,6 +145,11 @@ static inline MuonType *muon_type_cast(MuonType *type, MuonTypeTag tag) {
 #define muon_type_cast(type, concrete) ( \
   (typeof(concrete)) muon_type_cast((type), MUON_TYPE_TAG(typeof(concrete))) \
 )
+
+/// Create a bound type, the @a index th variable of the scheme @a depth binders
+/// out, in the @a engine
+MuonBoundType *muon_bound_type(MuonEngine *engine, size_t depth, size_t index)
+  MUON_HINT_SUFFIX(nonnull);
 
 MuonCoreType *muon_core_type(
     MuonEngine *engine, MuonCore *core, MuonType *const argv[])
@@ -183,11 +176,11 @@ MuonCoreType *muon_vector_type(MuonEngine *engine, MuonType *matter)
 MuonImplicitType *muon_implicit_type(MuonEngine *engine, size_t rank)
   MUON_HINT_SUFFIX(nonnull);
 
-/// Create an instantiation site, in the @a open_scheme, that restrains to
-/// @a matter
+/// Create an instantiation site, that creates implicit types at the @a site
+/// rank, and restrains to @a matter
 MuonInstanceType *muon_instance_type(
-    MuonEngine *engine, MuonSchemeType *open_scheme, MuonType *matter)
-  MUON_HINT_SUFFIX(nonnull(1, 3));
+    MuonEngine *engine, size_t site, MuonType *matter)
+  MUON_HINT_SUFFIX(nonnull);
 
 /// Create a join type in the @a engine
 MuonJoinType *muon_join_type(
@@ -199,18 +192,30 @@ MuonMeetType *muon_meet_type(
     MuonEngine *engine, size_t argc, MuonType *const argv[/* argc */])
   MUON_HINT_SUFFIX(nonnull(1));
 
-/// Create a variable type in the @a engine
-MuonVariableType *muon_variable_type(
+/// Create a scheme type over the @a matter, of the @a argc binders in @a argv,
+/// in the @a engine
+MuonSchemeType *muon_scheme_type(
     MuonEngine *engine,
-    MuonSchemeType *scheme,
-    MuonName *name,
-    MuonType *join,
-    MuonType *meet)
-  MUON_HINT_SUFFIX(nonnull);
+    MuonType *matter,
+    size_t argc,
+    const MuonBinder argv[/* argc */])
+  MUON_HINT_SUFFIX(nonnull(1, 2));
+
+/// A scheme that encloses a type that muon_type_debug() emits
+struct MuonTypeDebugScheme {
+  MuonSchemeType *scheme;
+
+  /// The scheme that encloses this one, or NULL if none does
+  const struct MuonTypeDebugScheme *outer;
+};
 
 /// Optional arguments to muon_type_debug()
 struct MuonTypeDebugArgs {
   _Bool id; ///< Whether to emit the id of each type
+
+  /// The innermost scheme that encloses the type, used to name its bound types,
+  /// or NULL if none does
+  const struct MuonTypeDebugScheme *scheme;
 
   /// How strongly this position binds to the parent operator; print parentheses
   /// if this expression is weaker than strength.

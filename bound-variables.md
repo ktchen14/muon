@@ -13,10 +13,10 @@ So the two are split, in the locally nameless style:
 - A **bound type** `Bound(depth, index)` is an occurrence of a scheme's
   variable inside it: the `index`-th variable of the scheme `depth` binders
   out. It has no identity and no scope.
-- A **rigid type** `ρ` is a fresh atom, made when a scheme is opened, at the
+- A **skolem type** `ρ` is a fresh atom, made when a scheme is opened, at the
   rank of the scope it's opened in.
 
-Only rigid types and implicit types ever meet anything. A scheme is an ordinary
+Only skolem types and implicit types ever meet anything. A scheme is an ordinary
 structural type: interned, and with a `rank` computed at construction like a
 core type's.
 
@@ -32,12 +32,12 @@ Every type has two numbers, computed when it's constructed and never changed:
 | Type                       | `rank`                          | `loose`                            |
 |----------------------------|---------------------------------|------------------------------------|
 | bound type                 | 0                               | `depth + 1`                        |
-| implicit type, rigid type  | its rank                        | 0                                  |
+| implicit type, skolem type | its rank                        | 0                                  |
 | `Instance`                 | its rank, lowered by extrusion  | 0                                  |
 | core, join, meet           | max of its members, or 0        | max of its members, or 0           |
 | scheme                     | max of its matter and bounds    | `max(0, max(matter, bounds) - 1)`  |
 
-`rank` is the deepest rank of what's free in a type: holes, rigid types
+`rank` is the deepest rank of what's free in a type: holes, skolem types
 from enclosing openings, implicit types put there by instantiation, and
 extrusion copies. A bound type contributes nothing, so a scheme never has to
 exclude its own variables, and no walk is needed.
@@ -48,7 +48,7 @@ relative instead of absolute: `rank` counts open scopes from the root,
 `loose` counts binders from the type outward. They can't be merged: giving
 bound types absolute depths is the old design.
 
-Neither field is stale: an implicit type's and a rigid type's ranks are fixed,
+Neither field is stale: an implicit type's and a skolem type's ranks are fixed,
 and the one type extrusion lowers, `Instance`, is never a component.
 
 ### The invariant
@@ -92,7 +92,7 @@ occurrences are rebuilt; the rest is shared through interning.
 
 It's used two ways:
 
-- **opening** proper: `argv` is fresh rigid types at a new rank;
+- **opening** proper: `argv` is fresh skolem types at a new rank;
 - **instantiation**: `argv` is fresh implicit types at the use site.
 
 ## A ∀ expression
@@ -104,7 +104,7 @@ It's used two ways:
    occurrence and its binder. Each hole `*` is a fresh implicit type at `r`.
    The result is a closed, interned `S = ∀(u). M`, with `rank(S) <= r`.
 2. **Enter a scope** at `r + 1`.
-3. **Open `S`**: a rigid type `ρᵢ` at `r + 1` for each variable, and
+3. **Open `S`**: a skolem type `ρᵢ` at `r + 1` for each variable, and
    `M' = scheme_open(S, ρ)`. Record `ρ` for the node in the opening table. If
    the body can name `u`, it resolves to `ρ_u`.
 4. **Infer the body** at `r + 1`, with type `B`. Its implicit types are at
@@ -163,11 +163,11 @@ takes `φ`.
 - Opening `S` with `ρ_a` turns `N` into `N' = ∀(b). ρ_a -> Bound(0,0)`, closed,
   with `rank` `r + 1`.
 
-From there `N'` is an ordinary scheme whose free parts are rigid types: it can
+From there `N'` is an ordinary scheme whose free parts are skolem types: it can
 meet implicit types, be instantiated, be the target of M <: P (opened at the
 current rank `+ 1`, on the same chain as `ρ_a`), or be extruded.
 
-### Example: a scheme with a free rigid type decays
+### Example: a scheme with a free skolem type decays
 
 ```
 k = ∀(a: (∀(b: b -> a)) -> *) lambda f = f
@@ -196,7 +196,7 @@ bounds, also `Lᵢ[α] <: αᵢ` and `αᵢ <: Uᵢ[α]`.
 ### M <: P
 
 Open `P` at the current rank `+ 1`, and compare `M` with the result. `P`'s
-rigid types decay whenever they meet anything in `M`, through the ordinary
+skolem types decay whenever they meet anything in `M`, through the ordinary
 rules. With `P = ∀(a: a -> a)`:
 
 ```
@@ -208,13 +208,13 @@ rules. With `P = ∀(a: a -> a)`:
 `S <: T`, with variables matched by name: every variable of `S` must match one
 of `T`; a variable of `T` may stay unmatched.
 
-1. Open both at the current rank `+ 1`. Matched variables share one rigid
+1. Open both at the current rank `+ 1`. Matched variables share one skolem
    type, which carries `T`'s bounds; an unmatched variable of `T` gets its own.
 2. With bounds, for each match `a ↦ b`: `L_a[ρ] <: L_b[ρ]` and
    `U_b[ρ] <: U_a[ρ]`. `T`'s range must fit in `S`'s.
 3. Compare the matters.
 
-Rigid types have identities, so shadowing can't confuse the match, and no stack
+Skolem types have identities, so shadowing can't confuse the match, and no stack
 of matched pairs is needed. Nested schemes are compared the same way at the
 next rank.
 
@@ -227,7 +227,7 @@ fast path only for identically named schemes.
 `extrude(τ, R, charge)` returns `τ` if `rank(τ) <= R`. Otherwise:
 
 - an implicit type: its copy at `R`;
-- a rigid type: decays, to its `meet` at positive charge and its `join` at
+- a skolem type: decays, to its `meet` at positive charge and its `join` at
   negative charge, extruded the same way;
 - a core, join or meet type: rebuilt from its extruded members, flipping the
   charge by variance;
@@ -254,7 +254,7 @@ A cycle through bare variables, outside any constructor, is fine:
 
 Opening allocates every `ρ` first, then builds the bounds with
 `scheme_open`, then sets them and activates each `ρ`, so bounds can mention
-any other `ρ` of the opening. A rigid type's rank is still its
+any other `ρ` of the opening. A skolem type's rank is still its
 opening's: everything free in its bounds is at or below it.
 
 ### Decay terminates
@@ -267,18 +267,18 @@ with a visited set, and a revisit contributes the identity: `⊤` in a meet,
 `⊥` in a join. With `∀(a <: b, b <: a)`, `a` and `b` both decay to `⊤` at
 positive charge.
 
-That's exact, not an approximation: every rigid type in a cycle of bare
+That's exact, not an approximation: every skolem type in a cycle of bare
 siblings decays to the same type, the meet (or join) of the cycle's other
 bounds. So the walk through bare siblings is one step, memoized only at its
 root, and the result doesn't depend on where the decay started.
 
 A sibling under a constructor decays by ordinary extrusion. Those references
-are acyclic, and a rigid type from an enclosing opening can't mention this
+are acyclic, and a skolem type from an enclosing opening can't mention this
 opening's, so decay terminates and the single memo needs no context.
 
-Only extrusion needs the walk. When a rigid type meets a concrete type in
+Only extrusion needs the walk. When a skolem type meets a concrete type in
 `type_restrain`, it decays one step to its bound, and the edge memo stops the
-cycle there. A rigid type keeps its bounds as written: replacing them with the
+cycle there. A skolem type keeps its bounds as written: replacing them with the
 decayed ones would lose `ρ_a <: ρ_b`.
 
 ## Coercions
@@ -290,12 +290,12 @@ value is
 body : B  ──[B ⇒ M']──▶  M'  ──[Λρ]──▶  S
 ```
 
-`Λρ`, **generalization**, abstracts over the opening's rigid types; its witness
-is the node's `ρ` vector from the opening table. It's the mirror of
+`Λρ`, **generalization**, abstracts over the opening's skolem types; its
+witness is the node's `ρ` vector from the opening table. It's the mirror of
 **instantiation**, `S ──[instance α]──▶ scheme_open(S, α)`, like a type lambda
 and a type application.
 
-**Decay** is the coercion from a rigid type to its bound, the counterpart of
+**Decay** is the coercion from a skolem type to its bound, the counterpart of
 what extrusion does to it. In `bar` above, `d` reaches `foo` along
 `ρ_b ⇒ ⊤ ⇒ γ`. The mirror, `⊥ ⇒ ρ`, never carries a value.
 
@@ -323,7 +323,7 @@ typedef const struct MuonType {
   size_t id;
 
   /// The deepest rank of what's free in this type: for an implicit type, a
-  /// rigid type or an instantiation site, its own rank
+  /// skolem type or an instantiation site, its own rank
   size_t rank;
 
   /// One more than the greatest depth of a bound type in this type that points
@@ -345,20 +345,20 @@ typedef const struct MuonBoundType {
 
 Interned.
 
-### MuonRigidType (was MuonVariableType)
+### MuonSkolemType (was MuonVariableType)
 
 ```c
-/// A rigid variable, made by opening a scheme
-typedef const struct MuonRigidType {
+/// A skolem: a fresh rigid variable, made by opening a scheme
+typedef const struct MuonSkolemType {
   MUON_TYPE_HEADER;
   MuonName *name;
   MuonType *join;
   MuonType *meet;
-} MuonRigidType;
+} MuonSkolemType;
 ```
 
 No `scheme` pointer. Fresh at every opening, not interned. Built with
-`rigid_type_allocate` and `rigid_type_activate`.
+`skolem_type_allocate` and `skolem_type_activate`.
 
 ### MuonSchemeType
 
@@ -392,25 +392,25 @@ its matter.
 
 ### MUON_EACH_TYPE
 
-`VariableType` becomes `RigidType`; `BoundType` is added.
+`VariableType` becomes `SkolemType`; `BoundType` is added.
 
 ### Inductor
 
 - `MuonSchemeType *open_scheme` becomes `size_t rank`, the rank of the open
   scope; `scheme_rank()` goes away.
-- An opening table maps each ∀ node to its `MuonRigidType *` vector.
+- An opening table maps each ∀ node to its `MuonSkolemType *` vector.
 - The extrusion memo is one global map keyed `(root, R, charge)`.
 
 ### Functions
 
 - `muon_bound_type(engine, depth, index)`.
-- `muon_scheme_type(engine, argc, binders, matter)`.
+- `muon_scheme_type(engine, matter, argc, argv)`.
 - `scheme_open(inductor, scheme, argv)`, replacing `substitute`.
 
 ### Coercion kinds
 
 - generalize: a ∀ node's `ρ` vector;
-- decay: a rigid type to its `join` or `meet`.
+- decay: a skolem type to its `join` or `meet`.
 
 ## What goes away
 
@@ -418,7 +418,7 @@ its matter.
 - Ranks of schemes and of rebuilt images.
 - Rebuilding a scheme to move it in rank.
 - The local extrusion maps and the frame.
-- The rule that `coerce`'s sides are on one chain of scopes: rigid types are
+- The rule that `coerce`'s sides are on one chain of scopes: skolem types are
   only made by openings on the current chain, so it holds automatically.
 - P <: P's `k`, its rebuild of the lower side, its stack of matched pairs and
   its shadowing caveat.
