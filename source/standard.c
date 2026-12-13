@@ -45,9 +45,7 @@ MuonModule *muon_standard_module(MuonEngine *engine) {
 
   struct MuonSchemeType *scheme_allocation = scheme_type_allocate(engine, 1);
   scheme_allocation->matter = &muon_lambda_type(
-      engine,
-      &muon_vector_type(engine, variable_type)->as_type,
-      variable_type)
+      engine, &muon_vector_type(engine, variable_type)->as_type, variable_type)
                                    ->as_type;
   scheme_allocation->argv[0] = (MuonBinder) {
     muon_nominate(engine, "t"), bottom_type, object_type

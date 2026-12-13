@@ -50,8 +50,8 @@ typedef const struct MuonType {
   /// skolem type or an instantiation site, its own rank
   size_t rank;
 
-  /// One more than the greatest depth of a bound type in this type that points
-  /// past it, or 0 if this type is closed
+  /// The furthest binder out from this type that a bound type in it points
+  /// at, counting the innermost binder around it as 1, or 0 if it's closed
   size_t loose;
 } MuonType;
 
@@ -59,11 +59,10 @@ typedef const struct MuonType {
 #define MUON_TYPE_HEADER struct MuonType as_type
 
 /**
- * @brief A bound variable: the index-th variable of the scheme loose - 1
- * binders out
+ * @brief A bound variable: the index-th variable of the loose-th binder out,
+ * counting the innermost binder around it as 1
  *
- * Its depth, the number of binders between it and that scheme, is one less
- * than its loose, so it isn't stored.
+ * Which binder it points at is its loose, so it isn't stored apart from that.
  */
 typedef const struct MuonBoundType {
   MUON_TYPE_HEADER;
@@ -151,8 +150,8 @@ static inline MuonType *muon_type_cast(MuonType *type, MuonTypeTag tag) {
   (typeof(concrete)) muon_type_cast((type), MUON_TYPE_TAG(typeof(concrete))) \
 )
 
-/// Create a bound type of the @a loose, the @a index th variable of the scheme
-/// @a loose - 1 binders out, in the @a engine
+/// Create a bound type, the @a index th variable of the @a loose th binder out,
+/// in the @a engine
 MuonBoundType *muon_bound_type(MuonEngine *engine, size_t loose, size_t index)
   MUON_HINT_SUFFIX(nonnull);
 

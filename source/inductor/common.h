@@ -82,8 +82,8 @@ struct Inductor {
    * 3. The inductor relates two types only where it holds a reference to both,
    *    in the open scope. It reaches a type by name (the open scope or an
    *    ancestor, since a name's type is created where it's defined) or because
-   *    a scope it contains returned it (a descendant). Either way the type is on
-   *    a chain with the open scope, and a returned type is seen from above,
+   *    a scope it contains returned it (a descendant). Either way the type is
+   * on a chain with the open scope, and a returned type is seen from above,
    *    where its insides aren't visible.
    *
    * So no comparison happens at a rank that can see inside something it

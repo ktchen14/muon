@@ -47,8 +47,7 @@ static inline MuonType *assign_type(MuonEngine *engine, struct MuonType *type) {
   return type;
 }
 
-MuonBoundType *muon_bound_type(
-    MuonEngine *engine, size_t loose, size_t index) {
+MuonBoundType *muon_bound_type(MuonEngine *engine, size_t loose, size_t index) {
   // A bound type always points past itself
   assert(loose > 0);
 
@@ -67,12 +66,13 @@ MuonBoundType *muon_bound_type(
   if ((result = type_allocate(engine, sizeof(MuonBoundType))) == NULL)
     return NULL;
   *result = (MuonBoundType) {
-    .as_type = {
-      .tag = MUON_BOUND_TYPE,
-      .explicit = 1,
-      .engine = engine,
-      .loose = loose,
-    },
+    .as_type =
+        {
+          .tag = MUON_BOUND_TYPE,
+          .explicit = 1,
+          .engine = engine,
+          .loose = loose,
+        },
     .index = index,
   };
 
@@ -132,11 +132,7 @@ MuonInstanceType *muon_instance_type(
   if ((result = type_allocate(engine, sizeof(MuonInstanceType))) == NULL)
     return NULL;
   *result = (MuonInstanceType) {
-    .as_type = {
-      .tag = MUON_INSTANCE_TYPE,
-      .engine = engine,
-      .rank = rank,
-    },
+    .as_type = {.tag = MUON_INSTANCE_TYPE, .engine = engine, .rank = rank},
     .site = site,
     .matter = matter,
   };
@@ -365,12 +361,13 @@ struct MuonSkolemType *skolem_type_allocate(
   if ((result = type_allocate(engine, sizeof(MuonSkolemType))) == NULL)
     return NULL;
   *result = (MuonSkolemType) {
-    .as_type = {
-      .tag = MUON_SKOLEM_TYPE,
-      .explicit = 1,
-      .engine = engine,
-      .rank = rank,
-    },
+    .as_type =
+        {
+          .tag = MUON_SKOLEM_TYPE,
+          .explicit = 1,
+          .engine = engine,
+          .rank = rank,
+        },
     .name = name,
   };
   return assign_type(engine, &result->as_type), result;

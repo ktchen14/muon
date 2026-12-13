@@ -337,8 +337,8 @@ typedef const struct MuonType {
   /// skolem type or an instantiation site, its own rank
   size_t rank;
 
-  /// One more than the greatest depth of a bound type in this type that points
-  /// past it, or 0 if this type is closed
+  /// The furthest binder out from this type that a bound type in it points
+  /// at, counting the innermost binder around it as 1, or 0 if it's closed
   size_t loose;
 } MuonType;
 ```
