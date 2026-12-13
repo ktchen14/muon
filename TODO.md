@@ -5,7 +5,7 @@
 Implementing `bound-variables.md` far enough to do what the old design did.
 Every binder today is one variable (the detector announces only `argv[0]`),
 bounded by `⊥` and `⊤` (`scheme_sign_return` gives no others). The build is
-broken until steps 6 and 7 are done.
+broken until step 7 is done.
 
 Done:
 
@@ -30,21 +30,14 @@ Done:
    type as its bounds (as it read a variable), and instantiates a scheme at the
    `Instance`'s `site`. It still asserts the target isn't a scheme: M <: P is
    out of scope.
+6. **`extrude`** (`induce.c`): no `Frame`. A scheme is rebuilt like a core
+   type, from its extruded matter and bounds; a bound type's rank is 0, so it's
+   never reached. A skolem type decays as a variable did, and the copy of an
+   `Instance` keeps its `site`. The roots come from `coerce`, which asserts
+   they're closed.
 
 To do:
 
-6. **`extrude`** (`induce.c`):
-   - Drop `Frame` and the `frame` parameter, and the `frame == NULL` case of
-     the memo lookup.
-   - A scheme is rebuilt like a core type, from its extruded matter and
-     bounds, with `muon_scheme_type`.
-   - A bound type needs nothing: its `rank` is 0, so the early return takes
-     it.
-   - A skolem type decays as the variable did: its `meet` at positive charge,
-     its `join` at negative. No walk through bare siblings is needed while
-     every bound is `⊥` or `⊤`.
-   - The copy of an `Instance` keeps its `site`; only its `rank` is lowered.
-   - Assert `loose == 0` at the root.
 7. **`standard.c`**: `list_head` becomes `muon_scheme_type(engine, [Bound(0,0)]
    → Bound(0,0), 1, {t, ⊥, ⊤})`.
 8. **Check**: build, run `ctest`, and run `sample.muon`.

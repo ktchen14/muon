@@ -9,13 +9,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/// A scheme being rebuilt by extrusion: the @a source and its @a image
-typedef struct Frame {
-  const struct Frame *next;
-  MuonSchemeType *source;
-  struct MuonSchemeType *image;
-} Frame;
-
 /// Record that extruding the @a root to the @a rank, at the @a charge, gives
 /// the @a result, and return the @a result (or NULL on error)
 static MuonType *extrusion_record(
@@ -77,26 +70,22 @@ static MuonType *extrusion_edge(
  * @brief Return the @a type extruded to the @a rank, in a position of the
  * @a charge (or NULL on error)
  *
- * Each @a frame is a scheme being rebuilt around the @a type: a variable it
- * binds becomes the image's variable instead of decaying.
+ * A skolem type in it decays to its bound, and an implicit type is copied. A
+ * bound type's rank is 0, so it's never extruded: a scheme is rebuilt around
+ * it exactly as a core type is around its members.
  */
 // NOLINTNEXTLINE(misc-no-recursion)
 static MuonType *extrude(
-    Inductor *inductor,
-    MuonType *type,
-    size_t rank,
-    _Bool charge,
-    const Frame *frame) {
+    Inductor *inductor, MuonType *type, size_t rank, _Bool charge) {
   MuonEngine *engine = inductor->engine;
 
-  if (type->newrank <= rank)
+  if (type->rank <= rank)
     return type;
 
-  // An implicit type, an instantiation site, or an outermost scheme type is
-  // extruded from its root, once for each rank and charge
+  // An implicit type or an instantiation site is extruded from its root, once
+  // for each rank and charge
   MuonType *root = type;
-  if (type->tag == MUON_IMPLICIT_TYPE || type->tag == MUON_INSTANCE_TYPE
-      || (type->tag == MUON_SCHEME_TYPE && frame == NULL)) {
+  if (type->tag == MUON_IMPLICIT_TYPE || type->tag == MUON_INSTANCE_TYPE) {
     for (size_t i = 0; i < inductor->extrusion_length; i++) {
       if (inductor->extrusion[i].result == type) {
         root = inductor->extrusion[i].root;
@@ -115,19 +104,21 @@ static MuonType *extrude(
   switch ON_ABSTRACT_TYPE(root) {
     case IS_CONCRETE_TYPE(MuonCoreType *core_type) {
       MuonCore *core = core_type->core;
-      MuonType *argv[core_argc(core) + 1];
+      struct MuonCoreType *allocation;
+      if ((allocation = core_type_allocate(engine, core)) == NULL)
+        return NULL;
       for (size_t i = 0; i < core_argc(core); i++) {
         MuonCoreMember member = core_at(core, i);
         MuonType *argument = core_type->argv[member.i];
         _Bool next_charge = charge ^ member.variance;
-        if ((argv[member.i] = extrude(
-                 inductor, argument, rank, next_charge, frame))
+        if ((allocation->argv[member.i] = extrude(
+                 inductor, argument, rank, next_charge))
             == NULL)
           return NULL;
       }
 
       MuonCoreType *result;
-      if ((result = muon_core_type(engine, core, argv)) == NULL)
+      if ((result = core_type_activate(allocation)) == NULL)
         return NULL;
       return extrusion_edge(inductor, type, &result->as_type, charge);
     }
@@ -157,8 +148,8 @@ static MuonType *extrude(
         if (is_implicit_type(bound))
           continue;
 
-        // A variable decays to a join or meet type, never an implicit type
-        if ((bound = extrude(inductor, bound, rank, charge, NULL)) == NULL)
+        // A skolem type decays to a join or meet type, never an implicit type
+        if ((bound = extrude(inductor, bound, rank, charge)) == NULL)
           return NULL;
         assert(!is_implicit_type(bound));
 
@@ -173,18 +164,19 @@ static MuonType *extrude(
     }
 
     case IS_CONCRETE_TYPE(MuonInstanceType *instance_type) {
+      // It still instantiates at its site, and only its rank changes
       MuonInstanceType *instance_result;
       if ((instance_result = muon_instance_type(
-               engine, instance_type->open_scheme, instance_type->matter))
+               engine, instance_type->site, instance_type->matter))
           == NULL)
         return NULL;
 
-      // Only its rank changes, and it's found from its root after that. No
-      // edge is drawn: both are the same instantiation operator, not two types
-      // of a value with a coercion between them.
+      // It's found from its root after this. No edge is drawn: both are the
+      // same instantiation operator, not two types of a value with a coercion
+      // between them.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wcast-qual"
-      ((struct MuonType *) &instance_result->as_type)->newrank = rank;
+      ((struct MuonType *) &instance_result->as_type)->rank = rank;
 #pragma GCC diagnostic pop
 
       MuonType *result = &instance_result->as_type;
@@ -192,107 +184,81 @@ static MuonType *extrude(
     }
 
     case IS_CONCRETE_TYPE(MuonJoinType *join_type) {
-      MuonType *argv[join_type->argc + 1];
+      struct MuonJoinType *allocation;
+      if ((allocation = join_type_allocate(engine, join_type->argc)) == NULL)
+        return NULL;
       for (size_t i = 0; i < join_type->argc; i++) {
         MuonType *argument = join_type->argv[i];
-        if ((argv[i] = extrude(inductor, argument, rank, charge, frame))
-            == NULL)
+        if ((argument = extrude(inductor, argument, rank, charge)) == NULL)
           return NULL;
+        allocation->argv[i] = argument;
       }
 
       MuonJoinType *result;
-      if ((result = muon_join_type(engine, join_type->argc, argv)) == NULL)
+      if ((result = join_type_activate(allocation)) == NULL)
         return NULL;
       return extrusion_edge(inductor, type, &result->as_type, charge);
     }
 
     case IS_CONCRETE_TYPE(MuonMeetType *meet_type) {
-      MuonType *argv[meet_type->argc + 1];
+      struct MuonMeetType *allocation;
+      if ((allocation = meet_type_allocate(engine, meet_type->argc)) == NULL)
+        return NULL;
       for (size_t i = 0; i < meet_type->argc; i++) {
         MuonType *argument = meet_type->argv[i];
-        if ((argv[i] = extrude(inductor, argument, rank, charge, frame))
-            == NULL)
+        if ((argument = extrude(inductor, argument, rank, charge)) == NULL)
           return NULL;
+        allocation->argv[i] = argument;
       }
 
       MuonMeetType *result;
-      if ((result = muon_meet_type(engine, meet_type->argc, argv)) == NULL)
+      if ((result = meet_type_activate(allocation)) == NULL)
         return NULL;
       return extrusion_edge(inductor, type, &result->as_type, charge);
     }
 
     case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type) {
-      // Rebuild it with fresh variables. Its parent is the image of the scheme
-      // it's nested in, or NULL if it's outermost.
-      MuonSchemeType *parent = frame == NULL ? NULL : frame->image;
       struct MuonSchemeType *allocation;
-      if ((allocation = scheme_type_allocate(engine, parent, scheme_type->argc))
+      if ((allocation = scheme_type_allocate(engine, scheme_type->argc))
           == NULL)
         return NULL;
-      Frame next_frame = {frame, scheme_type, allocation};
 
+      // A lower bound is positive like the scheme itself, and an upper bound is
+      // negative
       for (size_t i = 0; i < scheme_type->argc; i++) {
-        MuonVariableType *variable = scheme_type->argv[i];
-
-        // A bound can't yet mention a variable of its own scheme (as in
-        // substitute), and a lower bound is positive like the scheme itself
-        MuonType *join, *meet;
-        if ((join = extrude(inductor, variable->join, rank, charge, frame))
+        MuonBinder binder = scheme_type->argv[i];
+        if ((binder.join = extrude(inductor, binder.join, rank, charge))
             == NULL)
           return NULL;
-        if ((meet = extrude(inductor, variable->meet, rank, !charge, frame))
+        if ((binder.meet = extrude(inductor, binder.meet, rank, !charge))
             == NULL)
           return NULL;
-
-        MuonVariableType *argument;
-        if ((argument = muon_variable_type(
-                 engine, allocation, variable->name, join, meet))
-            == NULL)
-          return NULL;
-        allocation->argv[i] = argument;
+        allocation->argv[i] = binder;
       }
 
-      if ((allocation->matter = extrude(
-               inductor, scheme_type->matter, rank, charge, &next_frame))
-          == NULL)
+      MuonType *matter = scheme_type->matter;
+      if ((matter = extrude(inductor, matter, rank, charge)) == NULL)
         return NULL;
+      allocation->matter = matter;
 
-      MuonSchemeType *scheme_result;
-      if ((scheme_result = scheme_type_activate(allocation)) == NULL)
+      MuonSchemeType *result;
+      if ((result = scheme_type_activate(allocation)) == NULL)
         return NULL;
-      MuonType *result = &scheme_result->as_type;
-
-      // TODO: the matter's edge relates each variable to its image, but no edge
-      // records that; decide whether to draw V ⇒ V′ for each bound variable or
-      // to read the scheme's edge as a renaming
-      if (extrusion_edge(inductor, type, result, charge) == NULL)
-        return NULL;
-
-      if (frame != NULL)
-        return result;
-      return extrusion_record(inductor, root, rank, charge, result);
+      return extrusion_edge(inductor, type, &result->as_type, charge);
     }
 
-    case IS_CONCRETE_TYPE(MuonVariableType *variable_type) {
-      // A variable of a scheme being rebuilt becomes the image's variable
-      for (const Frame *next = frame; next != NULL; next = next->next) {
-        if (variable_type->scheme != next->source)
-          continue;
-        // TODO: no edge V ⇒ V′ is drawn here (see the scheme above)
-        for (size_t i = 0; i < next->source->argc; i++) {
-          if (next->source->argv[i] == variable_type)
-            return &next->image->argv[i]->as_type;
-        }
-        __builtin_unreachable();
-      }
-
-      // Otherwise it decays: ub(V) if positive, lb(V) if negative
-      MuonType *next = charge ? variable_type->join : variable_type->meet;
+    case IS_CONCRETE_TYPE(MuonSkolemType *skolem_type) {
+      // It decays: ub(ρ) if positive, lb(ρ) if negative
+      MuonType *next = charge ? skolem_type->join : skolem_type->meet;
       MuonType *result;
-      if ((result = extrude(inductor, next, rank, charge, frame)) == NULL)
+      if ((result = extrude(inductor, next, rank, charge)) == NULL)
         return NULL;
       return extrusion_edge(inductor, type, result, charge);
     }
+
+    // Its rank is 0, so it was returned above
+    case MUON_BOUND_TYPE:
+      __builtin_unreachable();
   }
 }
 
@@ -311,10 +277,10 @@ int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
   // to its rank
   if ((target->tag == MUON_IMPLICIT_TYPE || target->tag == MUON_INSTANCE_TYPE)
       && source->rank > target->rank) {
-    if ((source = extrude(inductor, source, target->rank, 0, NULL)) == NULL)
+    if ((source = extrude(inductor, source, target->rank, 0)) == NULL)
       return -1;
   } else if (is_implicit_type(source) && target->rank > source->rank) {
-    if ((target = extrude(inductor, target, source->rank, 1, NULL)) == NULL)
+    if ((target = extrude(inductor, target, source->rank, 1)) == NULL)
       return -1;
   }
 
