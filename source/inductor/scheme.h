@@ -15,15 +15,4 @@ MuonType *scheme_open(
     Inductor *inductor, MuonType *type, size_t n, MuonType *const argv[])
   MUON_HINT_SUFFIX(nonnull);
 
-/**
- * @brief Instantiate each variable of the @a scheme and return the
- * instantiated matter
- *
- * Each variable becomes a fresh implicit type at the @a site rank, restrained
- * to its bounds.
- */
-MuonType *scheme_instance(
-    Inductor *inductor, MuonSchemeType *scheme, size_t site)
-  MUON_HINT_SUFFIX(nonnull);
-
 #endif /* MU_INDUCTOR_SCHEME_I */

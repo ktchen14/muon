@@ -387,16 +387,45 @@ int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
   // restrain S′ <: T where T is the matter. Otherwise S <: T, as M <: ∀a. M.
   MuonInstanceType *instance_type;
   if ((instance_type = muon_type_cast(target, instance_type)) != NULL) {
-    MuonType *next = source;
-
     MuonSchemeType *scheme_type;
-    if ((scheme_type = muon_type_cast(source, scheme_type)) != NULL) {
-      size_t site = instance_type->site;
-      if ((next = scheme_instance(inductor, scheme_type, site)) == NULL)
+    if ((scheme_type = muon_type_cast(source, scheme_type)) == NULL)
+      return coerce(inductor, source, instance_type->matter);
+
+    // Each variable becomes a fresh implicit type α at the site
+    MuonType *argv[scheme_type->argc + 1];
+    for (size_t i = 0; i < scheme_type->argc; i++) {
+      MuonImplicitType *argument;
+      if ((argument = muon_implicit_type(inductor->engine, instance_type->site))
+          == NULL)
         return -1;
+      argv[i] = &argument->as_type;
     }
 
-    return coerce(inductor, next, instance_type->matter);
+    // ∀(L <: a <: U), restrain L <: α <: U where α is the instance of a
+    for (size_t i = 0; i < scheme_type->argc; i++) {
+      MuonBinder binder = scheme_type->argv[i];
+
+      if (!is_bottom_type(binder.join)) {
+        MuonType *join;
+        if ((join = scheme_open(inductor, binder.join, 0, argv)) == NULL)
+          return -1;
+        if (coerce(inductor, join, argv[i]) == -1)
+          return -1;
+      }
+
+      if (!is_object_type(binder.meet)) {
+        MuonType *meet;
+        if ((meet = scheme_open(inductor, binder.meet, 0, argv)) == NULL)
+          return -1;
+        if (coerce(inductor, argv[i], meet) == -1)
+          return -1;
+      }
+    }
+
+    MuonType *matter;
+    if ((matter = scheme_open(inductor, scheme_type->matter, 0, argv)) == NULL)
+      return -1;
+    return coerce(inductor, matter, instance_type->matter);
   }
 
   // P <: M never holds for a scheme type P with variables
