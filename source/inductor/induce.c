@@ -259,7 +259,7 @@ int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
   assert(source->tag != MUON_INSTANCE_TYPE);
 
   // A bound type only ever exists inside the scheme that binds it
-  assert(source->loose == 0 && target->loose == 0);
+  assert(source->rise == 0 && target->rise == 0);
 
   // A scheme type shouldn't appear as a target unless we're dealing with a
   // higher ranked type, which we don't support at the moment

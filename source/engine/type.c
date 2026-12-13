@@ -47,18 +47,18 @@ static inline MuonType *assign_type(MuonEngine *engine, struct MuonType *type) {
   return type;
 }
 
-MuonBoundType *muon_bound_type(MuonEngine *engine, size_t loose, size_t index) {
+MuonBoundType *muon_bound_type(MuonEngine *engine, size_t rise, size_t index) {
   // A bound type always points past itself
-  assert(loose > 0);
+  assert(rise > 0);
 
-  Hash hash = hash_object(loose);
+  Hash hash = hash_object(rise);
   hash = hash_extend(hash, index);
   hash = type_hash(MUON_BOUND_TYPE, hash);
 
   MuonBoundType *next;
   size_t i;
   for (i = 0; (next = stator_search(engine, hash, &i)) != NULL; i++) {
-    if (next->as_type.loose == loose && next->index == index)
+    if (next->as_type.rise == rise && next->index == index)
       return next;
   }
 
@@ -71,7 +71,7 @@ MuonBoundType *muon_bound_type(MuonEngine *engine, size_t loose, size_t index) {
           .tag = MUON_BOUND_TYPE,
           .explicit = 1,
           .engine = engine,
-          .loose = loose,
+          .rise = rise,
         },
     .index = index,
   };
@@ -122,7 +122,7 @@ MuonImplicitType *muon_implicit_type(MuonEngine *engine, size_t rank) {
 MuonInstanceType *muon_instance_type(
     MuonEngine *engine, size_t rank, size_t site, MuonType *matter) {
   assert(matter->engine == engine);
-  assert(matter->loose == 0);
+  assert(matter->rise == 0);
 
   // Extrusion only ever lowers its rank from its site
   assert(rank <= site);
@@ -224,17 +224,17 @@ MuonCoreType *core_type_activate(struct MuonCoreType *type) {
   }
 
   _Bool explicit = 1;
-  size_t rank = 0, loose = 0;
+  size_t rank = 0, rise = 0;
   for (size_t i = 0; i < core_argc(type->core); i++) {
     MuonType *argument = type->argv[core_at(type->core, i).i];
     explicit &= argument->explicit;
     rank = maximum(rank, argument->rank);
-    loose = maximum(loose, argument->loose);
+    rise = maximum(rise, argument->rise);
   }
 
   type->as_type.explicit = explicit;
   type->as_type.rank = rank;
-  type->as_type.loose = loose;
+  type->as_type.rise = rise;
   type->as_type.id = as_engine(engine)->type_number++;
   return stator_insert(engine, type, hash, i);
 }
@@ -280,16 +280,16 @@ MuonJoinType *join_type_activate(struct MuonJoinType *type) {
   }
 
   _Bool explicit = 1;
-  size_t rank = 0, loose = 0;
+  size_t rank = 0, rise = 0;
   for (size_t i = 0; i < type->argc; i++) {
     explicit &= type->argv[i]->explicit;
     rank = maximum(rank, type->argv[i]->rank);
-    loose = maximum(loose, type->argv[i]->loose);
+    rise = maximum(rise, type->argv[i]->rise);
   }
 
   type->as_type.explicit = explicit;
   type->as_type.rank = rank;
-  type->as_type.loose = loose;
+  type->as_type.rise = rise;
   type->as_type.id = as_engine(engine)->type_number++;
   return stator_insert(engine, type, hash, i);
 }
@@ -335,16 +335,16 @@ MuonMeetType *meet_type_activate(struct MuonMeetType *type) {
   }
 
   _Bool explicit = 1;
-  size_t rank = 0, loose = 0;
+  size_t rank = 0, rise = 0;
   for (size_t i = 0; i < type->argc; i++) {
     explicit &= type->argv[i]->explicit;
     rank = maximum(rank, type->argv[i]->rank);
-    loose = maximum(loose, type->argv[i]->loose);
+    rise = maximum(rise, type->argv[i]->rise);
   }
 
   type->as_type.explicit = explicit;
   type->as_type.rank = rank;
-  type->as_type.loose = loose;
+  type->as_type.rise = rise;
   type->as_type.id = as_engine(engine)->type_number++;
   return stator_insert(engine, type, hash, i);
 }
@@ -378,9 +378,9 @@ MuonSkolemType *skolem_type_activate(struct MuonSkolemType *type) {
 
   // Everything free in its bounds is at or below its opening
   assert(type->join != NULL && type->join->engine == engine);
-  assert(type->join->loose == 0 && type->join->rank <= type->as_type.rank);
+  assert(type->join->rise == 0 && type->join->rank <= type->as_type.rank);
   assert(type->meet != NULL && type->meet->engine == engine);
-  assert(type->meet->loose == 0 && type->meet->rank <= type->as_type.rank);
+  assert(type->meet->rise == 0 && type->meet->rank <= type->as_type.rank);
 
   return type;
 }
@@ -443,19 +443,19 @@ MuonSchemeType *scheme_type_activate(struct MuonSchemeType *type) {
   // A bound type contributes nothing to the rank, so the scheme's own variables
   // needn't be excluded; one binder closes the depth 0 bound types
   _Bool explicit = type->matter->explicit;
-  size_t rank = type->matter->rank, loose = type->matter->loose;
+  size_t rank = type->matter->rank, rise = type->matter->rise;
   for (size_t i = 0; i < type->argc; i++) {
     MuonBinder argument = type->argv[i];
     explicit &= argument.join->explicit & argument.meet->explicit;
     rank = maximum(rank, argument.join->rank);
     rank = maximum(rank, argument.meet->rank);
-    loose = maximum(loose, argument.join->loose);
-    loose = maximum(loose, argument.meet->loose);
+    rise = maximum(rise, argument.join->rise);
+    rise = maximum(rise, argument.meet->rise);
   }
 
   type->as_type.explicit = explicit;
   type->as_type.rank = rank;
-  type->as_type.loose = loose > 0 ? loose - 1 : 0;
+  type->as_type.rise = rise > 0 ? rise - 1 : 0;
   type->as_type.id = as_engine(engine)->type_number++;
   return stator_insert(engine, type, hash, i);
 }
@@ -468,12 +468,12 @@ void (muon_type_debug)(MuonType *type, struct MuonTypeDebugArgs args) { //-
     case IS_CONCRETE_TYPE(MuonBoundType *bound_type) {
       // Find the scheme that binds it, if it encloses this type
       const struct MuonTypeDebugScheme *scheme = args.scheme;
-      size_t loose = bound_type->as_type.loose;
-      for (size_t i = 1; scheme != NULL && i < loose; i++)
+      size_t rise = bound_type->as_type.rise;
+      for (size_t i = 1; scheme != NULL && i < rise; i++)
         scheme = scheme->outer;
 
       if (scheme == NULL || bound_type->index >= scheme->scheme->argc) {
-        debug("^%zu.%zu", loose - 1, bound_type->index);
+        debug("^%zu.%zu", rise - 1, bound_type->index);
         break;
       }
 

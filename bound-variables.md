@@ -40,7 +40,7 @@ aren't scopes.
 
 Every type has two numbers, computed when it's constructed and never changed:
 
-| Type                       | `rank`                          | `loose`                            |
+| Type                       | `rank`                          | `rise`                             |
 |----------------------------|---------------------------------|------------------------------------|
 | bound type                 | 0                               | `depth + 1`                        |
 | implicit type, skolem type | its rank                        | 0                                  |
@@ -53,18 +53,18 @@ from enclosing openings, implicit types put there by instantiation, and
 extrusion copies. A bound type contributes nothing, so a scheme never has to
 exclude its own variables, and no walk is needed.
 
-`loose` is the smallest `n` such that every bound type in the type that points
-past it has depth `< n`; 0 means closed. It's the same shape as `rank`, but
-relative instead of absolute: `rank` counts open scopes from the root,
-`loose` counts binders from the type outward. They can't be merged: giving
-bound types absolute depths is the old design.
+`rise` is the furthest binder out from the type that a bound type in it points
+at, counting the innermost binder around it as 1; 0 means closed. It's the
+same shape as `rank`, but relative instead of absolute: `rank` counts open
+scopes from the root, `rise` counts binders from the type outward. They can't
+be merged: giving bound types absolute depths is the old design.
 
 Neither field is stale: an implicit type's and a skolem type's ranks are fixed,
 and the one type extrusion lowers, `Instance`, is never a component.
 
 ### The invariant
 
-> A type with `loose > 0` exists only inside a closed scheme's matter or
+> A type with `rise > 0` exists only inside a closed scheme's matter or
 > bounds. It never reaches `type_restrain`, and is never the root of
 > `extrude` or `scheme_open`.
 
@@ -74,16 +74,16 @@ P <: P) opens the scheme first, and by then its nested schemes are closed.
 The walks that pass through a scheme's matter without opening it, `extrude`
 and `scheme_open` themselves, rebuild what they pass through and never compare
 it, and bound types they reach are left alone (or, in `scheme_open`, replaced).
-So a nested scheme with a loose bound type is never opened on its own, and its
-loose bound types never meet anything.
+So a nested scheme with a bound type that points past it is never opened on its
+own, and such bound types never meet anything.
 
 A finished sign is closed, since the detector resolves every name to a binder
 inside it. Opening a closed scheme replaces every occurrence of its own
 variables, so the result is closed. Extrusion never creates or removes bound
-types. So this is an assertion, not a check: `assert(type->loose == 0)` at the
+types. So this is an assertion, not a check: `assert(type->rise == 0)` at the
 top of `type_restrain`, and at the roots of `extrude` and `scheme_open`.
 
-`loose` is only needed for the assertion and for a shortcut in opening; it
+`rise` is only needed for the assertion and for a shortcut in opening; it
 could be dropped in favor of a debug-only walk.
 
 ## Opening
@@ -94,7 +94,7 @@ binders crossed so far, starting at 0:
 
 - `Bound(d, i)` with `d == n` points at `S`: replace it with `argv[i]`.
 - `Bound(d, i)` with `d < n` is bound by a nested scheme: keep it.
-- A subtree with `loose <= n` contains nothing that points at `S`: return it
+- A subtree with `rise <= n` contains nothing that points at `S`: return it
   unchanged without walking it.
 
 Only one binder is opened at a time and what's substituted is atoms, never
@@ -168,7 +168,7 @@ takes `φ`.
 `∀(a: (∀(b: a -> b)) -> a)`:
 
 - The inner scheme is `N = ∀(b). Bound(1,0) -> Bound(0,0)`, with `rank` 0
-  and `loose` 1: its `a` points one binder past it. That's fine, since `N`
+  and `rise` 1: its `a` points one binder past it. That's fine, since `N`
   exists only inside `S` until `S` is opened.
 - `S = ∀(a). N -> Bound(0,0)` is closed.
 - Opening `S` with `ρ_a` turns `N` into `N' = ∀(b). ρ_a -> Bound(0,0)`, closed,
@@ -339,7 +339,7 @@ typedef const struct MuonType {
 
   /// The furthest binder out from this type that a bound type in it points
   /// at, counting the innermost binder around it as 1, or 0 if it's closed
-  size_t loose;
+  size_t rise;
 } MuonType;
 ```
 
@@ -352,7 +352,7 @@ typedef const struct MuonBoundType {
 } MuonBoundType;
 ```
 
-Interned. Its depth isn't stored: it's `loose - 1`, so `Bound(depth, index)`
+Interned. Its depth isn't stored: it's `rise - 1`, so `Bound(depth, index)`
 is `muon_bound_type(engine, depth + 1, index)`.
 
 ### MuonSkolemType (was MuonVariableType)
@@ -423,7 +423,7 @@ and extrusion makes a copy with the same `site` at a lower `rank`.
 
 ### Functions
 
-- `muon_bound_type(engine, loose, index)`.
+- `muon_bound_type(engine, rise, index)`.
 - `muon_scheme_type(engine, matter, argc, argv)`.
 - `muon_instance_type(engine, rank, site, matter)`.
 - `scheme_open(inductor, scheme, argv)`, replacing `substitute`.
@@ -449,10 +449,10 @@ and extrusion makes a copy with the same `site` at a lower `rank`.
 - Every opening substitutes: ∀ expressions, M <: P and P <: P, besides
   instantiation, which already did. Linear in the paths that change.
 - Two numbers per type.
-- A type with loose bound types can't be printed without its binders' names.
-  `muon_type_debug` takes the chain of schemes around the type in
-  `MuonTypeDebugArgs::scheme`, and prints a bound type whose binder isn't in it
-  as `^depth.index`.
+- A type with bound types that point past it can't be printed without its
+  binders' names. `muon_type_debug` takes the chain of schemes around the type
+  in `MuonTypeDebugArgs::scheme`, and prints a bound type whose binder isn't in
+  it as `^depth.index`.
 - The opening table, and witnesses recorded by extrusion.
 
 ## Open questions

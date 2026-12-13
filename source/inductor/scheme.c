@@ -12,16 +12,16 @@ MuonType *scheme_open(
   MuonEngine *engine = inductor->engine;
 
   // The scheme being opened is closed, so nothing in it points past it
-  assert(type->loose <= n + 1);
+  assert(type->rise <= n + 1);
 
   // Nothing in the type points at the scheme being opened
-  if (type->loose <= n)
+  if (type->rise <= n)
     return type;
 
   switch ON_ABSTRACT_TYPE(type) {
     case IS_CONCRETE_TYPE(MuonBoundType *bound_type)
-      assert(bound_type->as_type.loose == n + 1);
-      assert(argv[bound_type->index]->loose == 0);
+      assert(bound_type->as_type.rise == n + 1);
+      assert(argv[bound_type->index]->rise == 0);
       return argv[bound_type->index];
 
     case IS_CONCRETE_TYPE(MuonCoreType *core_type) {
@@ -108,7 +108,7 @@ MuonType *scheme_instance(
     Inductor *inductor, MuonSchemeType *scheme, size_t site) {
   MuonEngine *engine = inductor->engine;
 
-  assert(scheme->as_type.loose == 0);
+  assert(scheme->as_type.rise == 0);
 
   // Each variable becomes a fresh implicit type α at the site
   MuonType *argv[scheme->argc + 1];
