@@ -242,22 +242,44 @@ A scheme is extruded exactly like a core type. Its result depends only on
 ## Bounds on variables
 
 A binder entry is `(name, join, meet)`. The bounds may mention the scheme's own
-variables as `Bound(0, j)`, so F-bounds like `∀(a <: Ord a)` work, and
-enclosing variables at greater depth.
+variables as `Bound(0, j)`, and enclosing schemes' variables at greater depth.
+
+Muon has no recursive types, so a variable's bounds can't mention it under a
+type constructor, through any chain of its siblings' bounds: `∀(a <: Ord a)`
+is rejected. The sign check rejects a cycle in the graph from each variable to
+the variables its bounds mention under a constructor.
+
+A cycle through bare variables, outside any constructor, is fine:
+`∀(a <: b, b <: a)` just makes `a` and `b` equivalent.
 
 Opening allocates every `ρ` first, then builds the bounds with
 `scheme_open`, then sets them and activates each `ρ`, so bounds can mention
-any `ρ` of the opening, including their own. A rigid type's rank is still its
+any other `ρ` of the opening. A rigid type's rank is still its
 opening's: everything free in its bounds is at or below it.
 
-### F-bounds and decay
+### Decay terminates
 
-Decaying `ρ` with `meet = Ord ρ` reaches `ρ` again. Without recursive types,
-approximate: while decaying `(ρ, charge)`, a nested occurrence of the same
-`(ρ, charge)` decays straight to `⊤` at positive charge or `⊥` at negative.
-That's sound but loses precision: `Ord ρ` extrudes to `Ord ⊤`. The memo
-detects it with an in-progress marker on its `(ρ, R, charge)` entry; with
-recursive types, the marker would become a binding site instead.
+Decaying `ρ` at positive charge replaces it with its `meet`; at negative
+charge, with its `join`. A sibling that appears bare in that bound, outside any
+constructor (directly, or as a member of a join or meet), is at the same rank
+as `ρ`, so it decays too, at the same charge. So decay follows bare siblings
+with a visited set, and a revisit contributes the identity: `⊤` in a meet,
+`⊥` in a join. With `∀(a <: b, b <: a)`, `a` and `b` both decay to `⊤` at
+positive charge.
+
+That's exact, not an approximation: every rigid type in a cycle of bare
+siblings decays to the same type, the meet (or join) of the cycle's other
+bounds. So the walk through bare siblings is one step, memoized only at its
+root, and the result doesn't depend on where the decay started.
+
+A sibling under a constructor decays by ordinary extrusion. Those references
+are acyclic, and a rigid type from an enclosing opening can't mention this
+opening's, so decay terminates and the single memo needs no context.
+
+Only extrusion needs the walk. When a rigid type meets a concrete type in
+`type_restrain`, it decays one step to its bound, and the edge memo stops the
+cycle there. A rigid type keeps its bounds as written: replacing them with the
+decayed ones would lose `ρ_a <: ρ_b`.
 
 ## Coercions
 
@@ -377,8 +399,7 @@ its matter.
 - `MuonSchemeType *open_scheme` becomes `size_t rank`, the rank of the open
   scope; `scheme_rank()` goes away.
 - An opening table maps each ∀ node to its `MuonRigidType *` vector.
-- The extrusion memo is one global map keyed `(root, R, charge)`, with an
-  in-progress marker for F-bounded decay.
+- The extrusion memo is one global map keyed `(root, R, charge)`.
 
 ### Functions
 
@@ -409,9 +430,7 @@ its matter.
 - Two numbers per type.
 - A type with loose bound types can't be printed without its binders' names.
 - The opening table, and witnesses recorded by extrusion.
-- Decay through F-bounds approximates.
 
 ## Open questions
 
 - Whether matching by name in P <: P is too strict for some uses.
-- Recursive types, which would make F-bounded decay exact.
