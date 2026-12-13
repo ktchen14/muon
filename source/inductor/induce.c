@@ -238,7 +238,7 @@ static MuonType *extrude(
     case IS_CONCRETE_TYPE(MuonSkolemType *skolem_type) {
       // It decays: ub(ρ) if positive, lb(ρ) if negative
       MuonType *next = ((
-          MuonType *[]) {skolem_type->join, skolem_type->meet})[charge];
+          MuonType *[]) {skolem_type->meet, skolem_type->join})[charge];
       if ((result = extrude(inductor, next, rank, charge)) == NULL)
         return NULL;
       break;

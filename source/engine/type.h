@@ -143,19 +143,19 @@ static inline Attitude type_at(Attitude origin, size_t i) {
       return (Attitude) {};
 
     case IS_CONCRETE_TYPE(MuonJoinType *join_type)
-      if (origin.charge == 0 && i < join_type->argc)
+      if (i < join_type->argc)
         return (Attitude) {join_type->argv[i], origin.charge};
       return (Attitude) {};
 
     case IS_CONCRETE_TYPE(MuonMeetType *meet_type)
-      if (origin.charge == 1 && i < meet_type->argc)
+      if (i < meet_type->argc)
         return (Attitude) {meet_type->argv[i], origin.charge};
       return (Attitude) {};
 
     case IS_CONCRETE_TYPE(MuonSkolemType *skolem_type)
       if (i == 0) {
         MuonType *next = (MuonType *[]) {
-          skolem_type->join, skolem_type->meet
+          skolem_type->meet, skolem_type->join
         }[origin.charge];
         return (Attitude) {next, origin.charge};
       }
