@@ -401,30 +401,44 @@ int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
       argv[i] = &argument->as_type;
     }
 
-    // ∀(L <: a <: U), restrain L <: α <: U where α is the instance of a
+    // Open each bound and the matter before restraining anything, as a coerce
+    // could itself open another scheme
+    MuonBinder binder_argv[scheme_type->argc + 1];
     for (size_t i = 0; i < scheme_type->argc; i++) {
       MuonBinder binder = scheme_type->argv[i];
 
       if (!is_bottom_type(binder.join)) {
-        MuonType *join;
-        if ((join = scheme_open(inductor, binder.join, 0, argv)) == NULL)
-          return -1;
-        if (coerce(inductor, join, argv[i]) == -1)
+        if ((binder.join = scheme_open(inductor, binder.join, 0, argv)) == NULL)
           return -1;
       }
 
       if (!is_object_type(binder.meet)) {
-        MuonType *meet;
-        if ((meet = scheme_open(inductor, binder.meet, 0, argv)) == NULL)
-          return -1;
-        if (coerce(inductor, argv[i], meet) == -1)
+        if ((binder.meet = scheme_open(inductor, binder.meet, 0, argv)) == NULL)
           return -1;
       }
+
+      binder_argv[i] = binder;
     }
 
     MuonType *matter;
     if ((matter = scheme_open(inductor, scheme_type->matter, 0, argv)) == NULL)
       return -1;
+
+    // ∀(L <: a <: U), restrain L <: α <: U where α is the instance of a
+    for (size_t i = 0; i < scheme_type->argc; i++) {
+      MuonBinder binder = binder_argv[i];
+
+      if (!is_bottom_type(binder.join)) {
+        if (coerce(inductor, binder.join, argv[i]) == -1)
+          return -1;
+      }
+
+      if (!is_object_type(binder.meet)) {
+        if (coerce(inductor, argv[i], binder.meet) == -1)
+          return -1;
+      }
+    }
+
     return coerce(inductor, matter, instance_type->matter);
   }
 
