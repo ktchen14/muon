@@ -401,40 +401,38 @@ int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
       argv[i] = &argument->as_type;
     }
 
-    // Open each bound and the matter before restraining anything, as a coerce
-    // could itself open another scheme
-    MuonBinder binder_argv[scheme_type->argc + 1];
+    // Open each bound and the matter, and close the scheme, before restraining
+    // anything, as a coerce could itself open another scheme
+    MuonType *matter;
+    if ((matter = scheme_open(inductor, scheme_type, argv)) == NULL)
+      return -1;
+
+    MuonBinder binderv[scheme_type->argc + 1];
     for (size_t i = 0; i < scheme_type->argc; i++) {
       MuonBinder binder = scheme_type->argv[i];
 
-      if (!is_bottom_type(binder.join)) {
-        if ((binder.join = scheme_open(inductor, binder.join, 0, argv)) == NULL)
-          return -1;
-      }
+      MuonType *join = type_series((Attitude) {binder.join, 1})->result;
+      if (join != NULL)
+        binder.join = join;
 
-      if (!is_object_type(binder.meet)) {
-        if ((binder.meet = scheme_open(inductor, binder.meet, 0, argv)) == NULL)
-          return -1;
-      }
+      MuonType *meet = type_series((Attitude) {binder.meet, 0})->result;
+      if (meet != NULL)
+        binder.meet = meet;
 
-      binder_argv[i] = binder;
+      binderv[i] = binder;
     }
 
-    MuonType *matter;
-    if ((matter = scheme_open(inductor, scheme_type->matter, 0, argv)) == NULL)
-      return -1;
+    scheme_close(scheme_type);
 
     // ∀(L <: a <: U), restrain L <: α <: U where α is the instance of a
     for (size_t i = 0; i < scheme_type->argc; i++) {
-      MuonBinder binder = binder_argv[i];
-
-      if (!is_bottom_type(binder.join)) {
-        if (coerce(inductor, binder.join, argv[i]) == -1)
+      if (!is_bottom_type(binderv[i].join)) {
+        if (coerce(inductor, binderv[i].join, argv[i]) == -1)
           return -1;
       }
 
-      if (!is_object_type(binder.meet)) {
-        if (coerce(inductor, argv[i], binder.meet) == -1)
+      if (!is_object_type(binderv[i].meet)) {
+        if (coerce(inductor, argv[i], binderv[i].meet) == -1)
           return -1;
       }
     }

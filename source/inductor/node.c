@@ -269,14 +269,22 @@ MUON_HINT(nonnull) static const void *scheme_expr_next(
     argv[i] = &allocation[i]->as_type;
   }
 
+  if (scheme_open(inductor, scheme_type, argv) == NULL)
+    return NULL;
+
   for (size_t i = 0; i < scheme_type->argc; i++) {
     MuonBinder binder = scheme_type->argv[i];
-    if ((allocation[i]->join = scheme_open(inductor, binder.join, 0, argv))
-        == NULL)
-      return NULL;
-    if ((allocation[i]->meet = scheme_open(inductor, binder.meet, 0, argv))
-        == NULL)
-      return NULL;
+
+    MuonType *join = type_series((Attitude) {binder.join, 1})->result;
+    allocation[i]->join = join != NULL ? join : binder.join;
+
+    MuonType *meet = type_series((Attitude) {binder.meet, 0})->result;
+    allocation[i]->meet = meet != NULL ? meet : binder.meet;
+  }
+
+  scheme_close(scheme_type);
+
+  for (size_t i = 0; i < scheme_type->argc; i++) {
     if (skolem_type_activate(allocation[i]) == NULL)
       return NULL;
   }
@@ -304,9 +312,10 @@ MUON_HINT(nonnull) static MuonType *scheme_expr_return(
   for (size_t i = 0; i < scheme_type->argc; i++)
     argv[i] = node_type(inductor, &node->sign->argv[i]->as_node);
 
-  MuonType *scheme_matter = scheme_type->matter;
-  if ((scheme_matter = scheme_open(inductor, scheme_matter, 0, argv)) == NULL)
+  MuonType *scheme_matter;
+  if ((scheme_matter = scheme_open(inductor, scheme_type, argv)) == NULL)
     return NULL;
+  scheme_close(scheme_type);
 
   // The body check is at the rank of the body, so leave it only afterward
   if (node_restrain(inductor, &node->matter->as_node, scheme_matter) == NULL)
