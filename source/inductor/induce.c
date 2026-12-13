@@ -35,10 +35,7 @@ static MuonType *extrusion_record(
   }
 
   inductor->extrusion[inductor->extrusion_length++] = (struct Extrusion) {
-    .root = root,
-    .rank = rank,
-    .charge = charge,
-    .result = result,
+    .root = root, .rank = rank, .charge = charge, .result = result
   };
   return result;
 }
