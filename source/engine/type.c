@@ -121,9 +121,12 @@ MuonImplicitType *muon_implicit_type(MuonEngine *engine, size_t rank) {
 }
 
 MuonInstanceType *muon_instance_type(
-    MuonEngine *engine, size_t site, MuonType *matter) {
+    MuonEngine *engine, size_t rank, size_t site, MuonType *matter) {
   assert(matter->engine == engine);
   assert(matter->loose == 0);
+
+  // Extrusion only ever lowers its rank from its site
+  assert(rank <= site);
 
   // Each instantiation site is distinct, so this isn't interned
   struct MuonInstanceType *result;
@@ -133,7 +136,7 @@ MuonInstanceType *muon_instance_type(
     .as_type = {
       .tag = MUON_INSTANCE_TYPE,
       .engine = engine,
-      .rank = site,
+      .rank = rank,
     },
     .site = site,
     .matter = matter,

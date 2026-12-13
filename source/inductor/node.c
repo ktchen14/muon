@@ -134,7 +134,7 @@ MUON_HINT(nonnull) static MuonType *instance_expr_return(
   // Restrain the matter to Instance(T) where T is the type of this expression
   MuonInstanceType *instance_type;
   if ((instance_type = muon_instance_type(
-           engine, inductor->rank, &result->as_type))
+           engine, inductor->rank, inductor->rank, &result->as_type))
       == NULL)
     return NULL;
 
@@ -171,7 +171,7 @@ MUON_HINT(nonnull) static MuonType *invoke_expr_return(
   // The operator is instantiated, so restrain it to Instance(X → Z)
   MuonInstanceType *instance_type;
   if ((instance_type = muon_instance_type(
-           engine, inductor->rank, &lambda_type->as_type))
+           engine, inductor->rank, inductor->rank, &lambda_type->as_type))
       == NULL)
     return NULL;
 

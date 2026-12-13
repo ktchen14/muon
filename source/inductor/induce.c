@@ -94,17 +94,18 @@ static MuonType *extrude(
   switch ON_ABSTRACT_TYPE(type) {
     case IS_CONCRETE_TYPE(MuonCoreType *core_type) {
       MuonCore *core = core_type->core;
+
       struct MuonCoreType *allocation;
       if ((allocation = core_type_allocate(engine, core)) == NULL)
         return NULL;
+
       for (size_t i = 0; i < core_argc(core); i++) {
         MuonCoreMember member = core_at(core, i);
         MuonType *argument = core_type->argv[member.i];
         _Bool next_charge = charge ^ member.variance;
-        if ((allocation->argv[member.i] = extrude(
-                 inductor, argument, rank, next_charge))
-            == NULL)
+        if ((argument = extrude(inductor, argument, rank, next_charge)) == NULL)
           return NULL;
+        allocation->argv[member.i] = argument;
       }
 
       MuonCoreType *core_result;
@@ -158,14 +159,9 @@ static MuonType *extrude(
       // It still instantiates at its site, and only its rank changes
       MuonInstanceType *instance_result;
       if ((instance_result = muon_instance_type(
-               engine, instance_type->site, instance_type->matter))
+               engine, rank, instance_type->site, instance_type->matter))
           == NULL)
         return NULL;
-
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-      ((struct MuonType *) &instance_result->as_type)->rank = rank;
-#pragma GCC diagnostic pop
 
       // No edge is drawn: both are the same instantiation operator, not two
       // types of a value with a coercion between them
@@ -177,6 +173,7 @@ static MuonType *extrude(
       struct MuonJoinType *allocation;
       if ((allocation = join_type_allocate(engine, join_type->argc)) == NULL)
         return NULL;
+
       for (size_t i = 0; i < join_type->argc; i++) {
         MuonType *argument = join_type->argv[i];
         if ((argument = extrude(inductor, argument, rank, charge)) == NULL)
@@ -195,6 +192,7 @@ static MuonType *extrude(
       struct MuonMeetType *allocation;
       if ((allocation = meet_type_allocate(engine, meet_type->argc)) == NULL)
         return NULL;
+
       for (size_t i = 0; i < meet_type->argc; i++) {
         MuonType *argument = meet_type->argv[i];
         if ((argument = extrude(inductor, argument, rank, charge)) == NULL)
@@ -242,7 +240,9 @@ static MuonType *extrude(
 
     case IS_CONCRETE_TYPE(MuonSkolemType *skolem_type) {
       // It decays: ub(ρ) if positive, lb(ρ) if negative
-      MuonType *next = charge ? skolem_type->join : skolem_type->meet;
+      MuonType *next = ((MuonType *[]) {
+        skolem_type->join, skolem_type->meet
+      })[charge];
       if ((result = extrude(inductor, next, rank, charge)) == NULL)
         return NULL;
       break;

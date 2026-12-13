@@ -408,8 +408,8 @@ its matter and its binders, names included. Built with
   size_t site; ///< The rank to instantiate into
 ```
 
-Its header's `rank` starts as `site`; extrusion lowers the `rank` of the copy
-it makes.
+Its header's `rank` is given apart from `site`: it's `site` where it's made,
+and extrusion makes a copy with the same `site` at a lower `rank`.
 
 ### MUON_EACH_TYPE
 
@@ -426,7 +426,7 @@ it makes.
 
 - `muon_bound_type(engine, depth, index)`.
 - `muon_scheme_type(engine, matter, argc, argv)`.
-- `muon_instance_type(engine, site, matter)`.
+- `muon_instance_type(engine, rank, site, matter)`.
 - `scheme_open(inductor, scheme, argv)`, replacing `substitute`.
 
 ### Coercion kinds

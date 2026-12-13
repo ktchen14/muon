@@ -176,10 +176,10 @@ MuonCoreType *muon_vector_type(MuonEngine *engine, MuonType *matter)
 MuonImplicitType *muon_implicit_type(MuonEngine *engine, size_t rank)
   MUON_HINT_SUFFIX(nonnull);
 
-/// Create an instantiation site, that creates implicit types at the @a site
-/// rank, and restrains to @a matter
+/// Create an instantiation site of the @a rank, that creates implicit types at
+/// the @a site rank, and restrains to @a matter
 MuonInstanceType *muon_instance_type(
-    MuonEngine *engine, size_t site, MuonType *matter)
+    MuonEngine *engine, size_t rank, size_t site, MuonType *matter)
   MUON_HINT_SUFFIX(nonnull);
 
 /// Create a join type in the @a engine
