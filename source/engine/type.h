@@ -42,11 +42,21 @@ typedef uintptr_t AttitudeCode;
 }
 
 typedef struct {
-  /// @internal Used to traverse a type tree
-  struct TypeCursor {
-    AttitudeCode anterior;
-    size_t i;
-  } cursor[2];
+  union {
+    /// @internal Used to traverse a type tree
+    struct TypeCursor {
+      AttitudeCode anterior;
+      size_t i;
+    } cursor[2];
+
+    /// @internal Used to assemble a type list
+    struct TypeSeries {
+      AttitudeCode next;
+      union {
+        MuonType *result;
+      };
+    } series[2];
+  };
 
   _Alignas(union {
 #define MUON_EMIT(Title, lower, U) Muon##Title lower;
@@ -68,6 +78,12 @@ static inline TypeHeader *type_header(MuonType *type) {
 [[gnu::const, gnu::returns_nonnull]]
 static inline struct TypeCursor *type_cursor(Attitude attitude) {
   return &type_header(attitude.type)->cursor[attitude.charge];
+}
+
+/// Return the series of the @a attitude
+[[gnu::const, gnu::returns_nonnull]]
+static inline struct TypeSeries *type_series(Attitude attitude) {
+  return &type_header(attitude.type)->series[attitude.charge];
 }
 
 /// Continue into the @a attitude
