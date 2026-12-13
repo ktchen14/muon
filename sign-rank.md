@@ -1,137 +1,199 @@
-# Ranks for nested signs
+# Ranks for schemes
 
-## Problem
+This replaces the `SIZE_MAX` rank of nested signs and rebuilt schemes. Every
+scheme gets an ordinary rank, and comparisons that involve a scheme's variables
+are arranged so that ranks stay meaningful.
 
-Today a sign nested in another sign, and every scheme rebuilt by instantiation
-or extrusion, opens rank `SIZE_MAX`. Its scope is never open, and `SIZE_MAX`
-makes its variables decay whenever they meet an implicit type. But it's a lie:
-the scheme isn't nested in every scope.
+## The rule
 
-A `∀` expression at rank `r` opens two branches:
+Scopes form a tree, and a rank is a depth in it. A rank comparison only means
+"is an ancestor of" between scopes on one chain. So:
 
-- its sign, where nested schemes are;
-- its body, where nested `∀` expressions open `r + 1`, `r + 2`, ….
+> Whenever `coerce(A, B)` is called, the scope of `A` is an ancestor of the
+> scope of `B`, or the other way around.
 
-A rank is only a depth, and the two branches can't share one count of depth:
-a sign nested at `r + 1` would collide with a `∀` expression in the body at
-`r + 1`. Once a nested sign can be opened as a target (higher-rank types), its
-rigid variables could then meet implicit types of an unrelated scope without
-extrusion:
+Monotypes follow it for free: everything a comparison sees lives in the chain
+of open scopes, since what leaves a closed scope is extruded out of it.
+Polytypes bring their own scope, their binder, and two binders can be siblings:
 
 ```
-forall(a in forall(b in a -> b)) lambda x -> forall(c in *) x
+lambda x: forall(a in forall(b in a -> b)) =
+  x: forall(a in forall(b in a -> b))
 ```
 
-Here `b` and the scope of `forall(c in *) x` would share a rank.
+So a scheme's variables never meet anything directly: every comparison that
+involves them first puts them where the rule holds.
 
-Because nested signs sit at `SIZE_MAX`, `scheme_free_rank` can't tell a
-variable bound by the walked scheme from one bound by an enclosing nested
-sign, which is also at `SIZE_MAX`. So it marks bound variables in their
-cursors during the walk.
+## newrank
 
-## Idea
+`newrank(τ)` is the rank at which `τ` can move into an extrusionary type
+unchanged. An extrusionary type is an implicit type or an `Instance`; when a
+type meets one at rank `R` and its `newrank` is above `R`, it's extruded to
+`R`.
 
-Make the rank a pair, compared lexicographically, with the sign branch major:
+| Type                      | `newrank`                                          |
+|---------------------------|----------------------------------------------------|
+| implicit type, `Instance` | its extruding rank `R`                             |
+| core, join, meet          | the greatest `newrank` of its members              |
+| variable                  | its scheme's rank                                  |
+| scheme                    | the greatest `newrank` of what's free in it, or 0  |
 
-```
-rank = (sign depth, body depth)
-```
+## Ranks of schemes
 
-Pack it in a `size_t` with the sign depth in the high bits: the sign depth is
-a multiple of `SIGN_UNIT = 1 << k`. Comparisons stay plain integer comparisons,
-and nothing ever reads the two depths back out.
+Each `∀` adds 1 to the rank of the scope it's in, with one counter:
 
-The sign branch then lies above every scope on the body branch, which is what
-`SIZE_MAX` was approximating: `SIZE_MAX` is the special case of an infinite
-sign depth. A variable of a nested sign is above every implicit type of an
-open scope, so it's still extruded when it meets one. When a nested sign is
-opened as a target at `(1, d)`, implicit types of the body's scopes at
-`(0, d + 1)` are below it, so they can't capture its variables either.
+| Scheme                             | Rank                                  |
+|------------------------------------|---------------------------------------|
+| sign of a `∀` expression           | the open scope's rank + 1             |
+| any other sign (a cast's, say)     | the open scope's rank + 1             |
+| scheme nested in a sign            | its parent's rank + 1                 |
+| image rebuilt by extrusion to `R`  | `R + 1`; nested images one deeper     |
+| image rebuilt by instantiation     | the open scope's rank + 1; nested one deeper |
+| image rebuilt by P <: P            | `k` (below); nested one deeper        |
 
-## Ranks
+A hole (`*`) is still created in the open scope, at its rank
+(`implicit_sign_return`), so in the sign of a scheme at `r` it's at `r - 1`.
 
-Everything on the body branch has sign depth 0, so its number is unchanged.
-Only schemes compute a rank, and only by adding `1` or `SIGN_UNIT`:
-
-| Type                                 | Rank                                       |
-|--------------------------------------|--------------------------------------------|
-| core, join, meet                     | deepest rank of its components (unchanged) |
-| implicit type, `Instance`            | the open scope's rank (unchanged)          |
-| variable                             | its scheme's rank (unchanged)              |
-| scheme of a `∀` expression           | the open scope's rank + 1                  |
-| scheme nested in a sign              | its parent's rank + `SIGN_UNIT`            |
-| outermost image of a rebuilt scheme  | see below                                  |
-| nested image                         | its parent image's rank + `SIGN_UNIT`      |
-
-A hole (`*`) is still created in the open scope (`implicit_sign_return`), so
-in a `∀` expression's sign it's at `r - 1`, nested sign or not.
+The invariant this keeps: **what's free in a scheme is below its rank.** Free
+variables belong to enclosing schemes, holes are in the open scope, and an
+image's free parts are at or below the rank it was rebuilt for.
 
 ## scheme_free_rank
 
-A scheme at rank `r` binds exactly the variables at `r` or deeper that appear
-in it: each is bound by it or by a scheme nested in it, since a variable is
-only in scope inside its own sign. Implicit types and `Instance`s are never
-bound, so they always count.
-
-Walking from the scheme, for each type reached:
+By the invariant, a variable at a scheme's rank or deeper that appears in it is
+bound by it or by a scheme nested in it. Implicit types and `Instance`s are
+never bound. Walking from a scheme at rank `r`, for each type reached:
 
 1. `newrank <= result`: skip it.
-2. `newrank < r`: everything in it is free; take its `newrank` and don't enter
-   it.
+2. `newrank < r`: everything in it is free; take its `newrank`.
 3. an implicit type or `Instance`: take its `newrank`.
-4. a variable (`newrank >= r`): bound; skip it.
+4. a variable: it's bound; skip it.
 5. a core, join, meet or scheme type: enter it.
 
-No marking and no clearing: the loop that marks the scheme's own variables, the
-marking of a nested scheme's variables before `type_continue`, and the branch
-of the scheme case that clears them all go away.
+No marking, no clearing. A scheme's `newrank` is then below its rank.
 
-In the example `S = ∀(u: ∀(v: ∀(w: v -> w) -> u) -> *)`, with `S` at `(0, d)`,
-`M = ∀(v: …)` at `(1, d)` and `N = ∀(w: …)` at `(2, d)`:
+Equivalently, a variable reached in the walk is bound exactly when its scheme
+is on the walk's stack, i.e. its scheme's charge-0 cursor isn't empty (and its
+scheme isn't `NULL`).
 
-- `S`: skips `u`, `v` and `w`, counts the hole at `(0, d - 1)`;
-- `M`: counts `u` at `(0, d)`, so `newrank(M) = (0, d)`;
-- `N`: counts `v` at `(1, d)`, so `newrank(N) = (1, d)`.
+Today the walk can't go exponential: a sign is written out in full, there are
+no type aliases, variables have no written bounds, and rebuilding replaces
+leaves with leaves. If bounds that mention other variables are added, a
+decaying variable can turn into a DAG with exponentially many paths; then the
+walk needs a visit stamp (an epoch in `TypeHeader`), and `extrude` needs to
+cache composites (below).
 
-When `S` is extruded, `M` mentions `u` and `N` mentions `v`, so both are
-rebuilt. A rank that only ignored `v` because it's at `SIZE_MAX` would leave
-`N` unchanged inside the rebuilt `M`, with a stale `v`.
+## Comparisons that involve a scheme
+
+### A ∀ expression
+
+For `S` at rank `r`:
+
+1. Induce the sign.
+2. Induce the body, at `r`.
+3. Extrude the body's type to `r` (normally a no-op).
+4. Compare it with `S`'s matter. `S`'s variables are rigid at `r`, and the
+   body's implicits at `r`, which are in `S`'s scope, may take them.
+
+### M <: P
+
+Extrude `P`'s matter at negative charge, to any rank in `[newrank(P), p - 1]`
+(they all give the same result), where `p` is `P`'s rank. Every variable of `P`
+decays: in a position that ends on the right of `<:` to its lower bound, on the
+left to its upper bound. Nested schemes that mention them are rebuilt with them
+decayed. Then compare `M` with the result.
+
+The charge is negative wherever `P` comes from (a cast's sign, a function's
+parameter): in M <: P it's always the target. With `P = ∀(a: a -> a)`:
+
+```
+(lambda x = x) ∷ ∀(a: a -> a)     -- α -> α <: ⊤ -> ⊥: fails, as it must
+```
+
+Polymorphism is explicit, so a monotype can only satisfy `P` through its
+variables' bounds. `P`'s variables never reach `coerce`.
+
+### P <: P
+
+`S <: T`, with no instantiation: variables are matched by name. Every variable
+of `S` must match one of `T` (an injective map from `S`'s variables into
+`T`'s); a variable of `T` may stay unmatched. So the top scheme has infinitely
+many variables.
+
+1. Let `k = max(rank(S), rank(T))`. Since a scheme's `newrank` is below its
+   rank, `k` is above everything free in either side.
+2. Rebuild the scheme of lower rank as an image at `k`, keeping its variables'
+   names; nothing is extruded. If the ranks are equal, rebuild neither.
+3. Push the pair onto a stack of matched pairs in the `Inductor`.
+4. Compare the matters.
+5. Pop the pair.
+
+In step 4:
+
+- A variable meeting a variable of the same name, bound by the two schemes of
+  one pair on the stack, holds. That's limited to pairs on purpose: a global
+  "same name" rule breaks with shadowing.
+- A variable of `T` that no variable of `S` matches decays when it meets
+  anything, like any variable meeting something other than itself.
+- A variable that meets an implicit type below `k`, such as a hole or a free
+  implicit of either side, is extruded to it and decays. A hole may take the
+  other side's nonvariable parts: what mentions no variable at `k` directly,
+  the rest with those variables decayed.
+- Two nested schemes are compared the same way. Their ranks are `k + 1` and
+  so on at the same depth on both sides, so they normally need no rebuild.
+  A nested scheme against a monotype is M <: P, or a mismatch if the scheme is
+  the source and the monotype isn't an implicit type.
+
+Bounds are unchecked: once variables can have them, a match `a ↦ b` also needs
+`b`'s bounds to fit within `a`'s.
 
 ## Extrusion
 
-The comparison `newrank <= rank` and the decay of variables outside the frame
-are unchanged. Extrusion rebuilds less: a nested scheme no longer has
-`newrank = SIZE_MAX` whenever it mentions an enclosing nested sign's variable,
-so it's rebuilt only when what it mentions is.
+`extrude` is unchanged: `newrank <= rank` returns the type as it is, a variable
+outside the frame decays, and a scheme in the frame is rebuilt with fresh
+variables. Rebuilt images need ranks, as above.
 
-`scheme_type_allocate` has to be given a rank for every image.
+### Caching
+
+The result of extruding a type depends on:
+
+| Type              | depends on                                            |
+|-------------------|-------------------------------------------------------|
+| implicit type     | `(root, R, charge)` — its copy and bounds use no frame |
+| variable          | its scheme's image if it has one, else `(R, charge)`  |
+| core, join, meet  | its members' results                                  |
+| scheme            | `(R, charge)` and the images of the schemes that bind its free variables |
+
+A result that depends on a frame mentions variables of images built in that
+rebuild, and a root is never rebuilt twice for the same `(R, charge)`, so it
+can't be reused outside that rebuild. So:
+
+- a global map, keyed `(type, R, charge)`, holds results that use no frame;
+- a local map, opened when a root scheme starts being rebuilt and dropped when
+  it's done, holds the results that do. Rebuilds can nest (an implicit copy's
+  bounds can reach another root), so local maps form a stack.
+
+Each result reports whether it used the frame: a variable mapped through it
+does, and a composite or scheme does if any member does. Lookups check the
+local map, then the global one.
 
 ## Implementation notes
 
-- Add `SIGN_UNIT`, and choose `k`. Nesting of signs and of `∀` expressions is
-  shallow (C requires 127 nested blocks, C++ recommends 256), so a 32/32 split
-  is ample. Decide what happens when either depth overflows.
 - `scheme_type_allocate`: take the rank as an argument instead of defaulting
   to `SIZE_MAX`.
-- `scheme_sign_continue` (`node.c`): a `∀` expression's sign keeps
-  `rank(O) + 1`; a nested sign gets `rank(parent) + SIGN_UNIT`.
-- `scheme_sign_return` uses `rank == SIZE_MAX` to tell a nested sign from an
-  outermost one. Use `node->tag`, `outer`, or `scheme` instead.
-- `extrude` (`induce.c`) and `substitute` (`scheme.c`): rank each image.
-- `standard.c`: its schemes need a rank of at least 1.
+- `scheme_sign_continue` (`node.c`): rank every sign, not only a `∀`
+  expression's. `scheme_sign_return` uses `rank == SIZE_MAX` to tell a nested
+  sign from an outermost one; use `node->tag`, `outer` or `scheme` instead.
+- `extrude` (`induce.c`), `substitute` (`scheme.c`): rank each image.
+- `standard.c`: rank its schemes.
 - `scheme_free_rank` (`type.c`): as above. An `Instance` is no longer
   unreachable in the walk.
-- `extrusion.md` (A scheme's scope rank is fixed at allocation) describes the
-  `SIZE_MAX` rule; update it.
+- `coerce`: M <: P and P <: P are new; today it asserts the target is never a
+  scheme.
+- `extrusion.md` describes the `SIZE_MAX` rule; it's superseded by this.
 
 ## Open questions
 
-- **Outermost image rank.** Extruding a scheme to `R` leaves its implicit
-  copies at `R`, and they count as free, so `scheme_free_rank` is right with
-  the image at `R` or above. `R` puts its variables on the body branch at the
-  open scope's rank; `R + SIGN_UNIT` puts the image on the sign side like
-  every other scheme that's never opened as a body. It matters if the image is
-  later opened as a target. The same choice applies to `substitute`, with the
-  open scope's rank in place of `R`.
-- A scheme's `newrank` is below its rank in a sign, since holes are at
-  `r - 1`, but not necessarily for an image at `R`.
+- Bounds on variables: the bounds check in P <: P, and what decaying through
+  bounds does to the walk and to extrusion.
+- Whether matching by name is too strict for some uses.

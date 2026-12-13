@@ -29,8 +29,7 @@ and should be renamed so that `rank` means the same thing on every type.
 A sign that's never opened must keep `SIZE_MAX`, so that its variables decay
 whenever M <: P exposes them.
 
-`sign-rank.md` proposes replacing `SIZE_MAX` with a rank on a separate sign
-branch.
+`sign-rank.md` replaces `SIZE_MAX` with ordinary ranks for every scheme.
 
 ## Extrusion
 
