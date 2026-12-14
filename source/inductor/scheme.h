@@ -21,8 +21,10 @@ struct SchemeEntrance {
 };
 
 /**
- * @brief Enter the @a scheme at the @a rank, with a skolem type for each of its
- * binders, and draw a rule from its opened matter to it
+ * @brief Enter the @a scheme at the @a rank
+ *
+ * Each of its binders is opened with a fresh skolem type, and a rule is drawn
+ * from its opened matter to it.
  *
  * @return the entrance on success; otherwise @c NULL
  */
@@ -30,10 +32,10 @@ struct SchemeEntrance {
     Inductor *inductor, MuonSchemeType *scheme, size_t rank);
 
 /**
- * @brief Instantiate the @a scheme at the @a rank, with a fresh implicit type
- * for each of its binders, for the @a reason
+ * @brief Instantiate the @a scheme at the @a rank for the @a reason
  *
- * Each implicit type is coerced to lie within its binder's bounds.
+ * Each of its binders is opened with a fresh implicit type, which is coerced to
+ * lie within the binder's bounds.
  *
  * @return the instance's matter on success; otherwise @c NULL
  */

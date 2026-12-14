@@ -9,8 +9,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/// Restrain @a source <: @a target for the @a reason, deferring each coercion
-/// that follows from it, and return 0 (or -1 on error)
+/// Coerce @a source to @a target for the @a reason, deferring each coercion
+/// that follows from it
 static int coerce_step(
     Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason) {
   assert(source->tag != MUON_INSTANCE_TYPE);

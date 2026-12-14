@@ -7,28 +7,128 @@
 #include <errno.h>
 #include <stddef.h>
 
+/**
+ * @brief Open the @a scheme type with the argument vector @a argv
+ *
+ * Each bound type in the @a scheme that references its <em>i</em>th variable is
+ * replaced with @a argv[i]. Each type in the @a scheme that points at it is
+ * opened, and its result is given by open_result() until scheme_close().
+ *
+ * Each of @a argv must be closed, so no index is ever shifted. Only the paths
+ * to the bound types replaced are rebuilt; anything else is shared.
+ *
+ * On failure, there's nothing to close.
+ *
+ * @return the opened matter on success; otherwise @c NULL
+ */
+[[gnu::nonnull]] static MuonType *scheme_open(
+    MuonEngine *engine, MuonSchemeType *scheme, MuonType *const argv[]);
+
+/// Clear the series of each type opened in scheme_open() of the @a scheme
+[[gnu::nonnull]] static void scheme_close(MuonSchemeType *scheme);
+
 /// The result of opening @a type in scheme_open(), where a type that points at
 /// the scheme being opened has rise @a rise
-[[gnu::nonnull]] static MuonType *open_result(MuonType *type, size_t rise) {
+[[gnu::nonnull]] static MuonType *open_result(MuonType *type, size_t rise);
+
+SchemeEntrance *scheme_entrance(
+    Inductor *inductor, MuonSchemeType *scheme, size_t rank) {
+  MuonEngine *engine = inductor->engine;
+
+  size_t size;
+  if (rare((size = struct_size(SchemeEntrance, argv, scheme->argc)) == 0))
+    return errno = ENOMEM, NULL;
+
+  union {
+    SchemeEntrance entrance;
+
+    struct {
+      char _[offsetof(SchemeEntrance, argv)];
+      MuonType *argv[];
+    };
+  } *view;
+  if ((view = engine_allocate(engine, size)) == NULL)
+    return NULL;
+
+  for (size_t i = 0; i < scheme->argc; i++) {
+    MuonName *name = scheme->argv[i].name;
+
+    struct MuonSkolemType *argument;
+    if ((argument = skolem_type_allocate(engine, name, rank)) == NULL)
+      return NULL;
+    view->argv[i] = &argument->as_type;
+  }
+
+  MuonType *matter;
+  if ((matter = scheme_open(engine, scheme, view->argv)) == NULL)
+    return NULL;
+  view->entrance.matter = matter;
+
+  for (size_t i = 0; i < scheme->argc; i++) {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-qual"
+    auto object = (struct MuonSkolemType *) view->argv[i];
+#pragma GCC diagnostic pop
+
+    MuonBinder binder = scheme->argv[i];
+    object->join = open_result(binder.join, 1);
+    object->meet = open_result(binder.meet, 1);
+
+    MuonSkolemType *argument;
+    if ((argument = skolem_type_activate(object)) == NULL)
+      return scheme_close(scheme), NULL;
+    view->entrance.argv[i] = argument;
+  }
+
+  scheme_close(scheme);
+
+  // TODO: This should be a generalization rule that holds the entrance, which
+  // isn't iterated as a constraint
+  if (rule_insert(inductor, matter, &scheme->as_type) == NULL)
+    return NULL;
+
+  return &view->entrance;
+}
+
+MuonType *scheme_instance(
+    Inductor *inductor, MuonSchemeType *scheme, size_t rank, MuonNode *reason) {
+  MuonEngine *engine = inductor->engine;
+
+  // Each variable becomes a fresh implicit type α at the rank
+  MuonType *argv[scheme->argc + 1];
+  for (size_t i = 0; i < scheme->argc; i++) {
+    MuonImplicitType *argument;
+    if ((argument = muon_implicit_type(engine, rank)) == NULL)
+      return NULL;
+    argv[i] = &argument->as_type;
+  }
+
+  MuonType *matter;
+  if ((matter = scheme_open(engine, scheme, argv)) == NULL)
+    return NULL;
+
+  // ∀(L <: a <: U), coerce L <: α <: U where α is the instance of a
+  for (size_t i = 0; i < scheme->argc; i++) {
+    MuonType *join = open_result(scheme->argv[i].join, 1);
+    if (!is_bottom_type(join) && coerce(inductor, join, argv[i], reason) == -1)
+      return scheme_close(scheme), NULL;
+
+    MuonType *meet = open_result(scheme->argv[i].meet, 1);
+    if (!is_object_type(meet) && coerce(inductor, argv[i], meet, reason) == -1)
+      return scheme_close(scheme), NULL;
+  }
+
+  scheme_close(scheme);
+  return matter;
+}
+
+static MuonType *open_result(MuonType *type, size_t rise) {
   if (type->rise == rise)
     return type_series((Attitude) {type, 0})->result;
   return type;
 }
 
-/**
- * @brief Open the @a scheme with @a argv[i] for each bound type in it that
- * points at its <em>i</em>th variable
- *
- * Each type in the @a scheme that points at it is opened, and its result is
- * given by open_result() until scheme_close(). A type shared among them is
- * opened only once.
- *
- * Each of @a argv must be closed, so no index is ever shifted. Only the paths
- * to the bound types replaced are rebuilt; anything else is shared.
- *
- * Return the opened matter, or NULL on failure, with nothing to close.
- */
-[[gnu::nonnull]] static MuonType *scheme_open(
+static MuonType *scheme_open(
     MuonEngine *engine, MuonSchemeType *scheme, MuonType *const argv[]) {
   assert(scheme->as_type.rise == 0);
 
@@ -169,8 +269,7 @@ except:
   return NULL;
 }
 
-/// Clear the series of each type opened in scheme_open() of the @a scheme
-[[gnu::nonnull]] static void scheme_close(MuonSchemeType *scheme) {
+static void scheme_close(MuonSchemeType *scheme) {
   // The series starts at the scheme, as it's put in last
   Attitude series = {&scheme->as_type, 0};
   assert(type_series(series)->result != NULL);
@@ -180,95 +279,4 @@ except:
     series = attitude_decode(next->next);
     *next = (struct TypeSeries) {};
   }
-}
-
-SchemeEntrance *scheme_entrance(
-    Inductor *inductor, MuonSchemeType *scheme, size_t rank) {
-  MuonEngine *engine = inductor->engine;
-
-  size_t size;
-  if (rare((size = struct_size(SchemeEntrance, argv, scheme->argc)) == 0))
-    return errno = ENOMEM, NULL;
-
-  union {
-    SchemeEntrance entrance;
-
-    struct {
-      char _[offsetof(SchemeEntrance, argv)];
-      MuonType *argv[];
-    };
-  } *view;
-  if ((view = engine_allocate(engine, size)) == NULL)
-    return NULL;
-
-  for (size_t i = 0; i < scheme->argc; i++) {
-    MuonName *name = scheme->argv[i].name;
-
-    struct MuonSkolemType *argument;
-    if ((argument = skolem_type_allocate(engine, name, rank)) == NULL)
-      return NULL;
-    view->argv[i] = &argument->as_type;
-  }
-
-  MuonType *matter;
-  if ((matter = scheme_open(engine, scheme, view->argv)) == NULL)
-    return NULL;
-  view->entrance.matter = matter;
-
-  for (size_t i = 0; i < scheme->argc; i++) {
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-    auto object = (struct MuonSkolemType *) view->argv[i];
-#pragma GCC diagnostic pop
-
-    MuonBinder binder = scheme->argv[i];
-    object->join = open_result(binder.join, 1);
-    object->meet = open_result(binder.meet, 1);
-
-    MuonSkolemType *argument;
-    if ((argument = skolem_type_activate(object)) == NULL)
-      return scheme_close(scheme), NULL;
-    view->entrance.argv[i] = argument;
-  }
-
-  scheme_close(scheme);
-
-  // TODO: This should be a generalization rule that holds the entrance, which
-  // isn't iterated as a constraint
-  if (rule_insert(inductor, matter, &scheme->as_type) == NULL)
-    return NULL;
-
-  return &view->entrance;
-}
-
-MuonType *scheme_instance(
-    Inductor *inductor, MuonSchemeType *scheme, size_t rank, MuonNode *reason) {
-  MuonEngine *engine = inductor->engine;
-
-  // Each variable becomes a fresh implicit type α at the rank
-  MuonType *argv[scheme->argc + 1];
-  for (size_t i = 0; i < scheme->argc; i++) {
-    MuonImplicitType *argument;
-    if ((argument = muon_implicit_type(engine, rank)) == NULL)
-      return NULL;
-    argv[i] = &argument->as_type;
-  }
-
-  MuonType *matter;
-  if ((matter = scheme_open(engine, scheme, argv)) == NULL)
-    return NULL;
-
-  // ∀(L <: a <: U), coerce L <: α <: U where α is the instance of a
-  for (size_t i = 0; i < scheme->argc; i++) {
-    MuonType *join = open_result(scheme->argv[i].join, 1);
-    if (!is_bottom_type(join) && coerce(inductor, join, argv[i], reason) == -1)
-      return scheme_close(scheme), NULL;
-
-    MuonType *meet = open_result(scheme->argv[i].meet, 1);
-    if (!is_object_type(meet) && coerce(inductor, argv[i], meet, reason) == -1)
-      return scheme_close(scheme), NULL;
-  }
-
-  scheme_close(scheme);
-  return matter;
 }

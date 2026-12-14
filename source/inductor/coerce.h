@@ -4,17 +4,18 @@
 #include "common.h"
 
 /**
- * @brief Restrain @a source <: @a target for the @a reason, and return 0 (or -1
- * on error)
+ * @brief Coerce @a source to @a target for the @a reason
  *
- * A type that moves into an implicit type or an instantiation site of a lower
- * rank is extruded to that rank first.
+ * Each coercion that follows from it is made as well. A type that moves into
+ * an implicit type or an instantiation site of a lower rank is extruded to that
+ * rank first.
+ *
+ * @return 0 on success; otherwise -1
  */
 [[gnu::nonnull(1, 2, 3)]] int coerce_type(
     Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason);
 
-/// Defer ⟨@a source ⇒ @a target⟩ to be coerced for the @a reason, and return 0
-/// (or -1 on error)
+/// Defer coercing @a source to @a target for the @a reason
 [[gnu::nonnull(1, 2, 3)]] int coerce(
     Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason);
 
