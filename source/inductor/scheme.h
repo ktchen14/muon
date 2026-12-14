@@ -42,7 +42,7 @@ struct SchemeEntrance {
  *
  * Return the entrance, or NULL on failure.
  */
-SchemeEntrance *scheme_enter(
+SchemeEntrance *scheme_entrance(
     MuonEngine *engine, MuonSchemeType *scheme, size_t rank)
   MUON_HINT_SUFFIX(nonnull);
 

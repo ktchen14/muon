@@ -263,7 +263,7 @@ MUON_HINT(nonnull) static const void *scheme_expr_next(
   size_t rank = ++inductor->rank;
 
   SchemeEntrance *entrance;
-  if ((entrance = scheme_enter(engine, scheme_type, rank)) == NULL)
+  if ((entrance = scheme_entrance(engine, scheme_type, rank)) == NULL)
     return NULL;
   entrance->anterior = inductor->entrance;
   inductor->entrance = entrance;

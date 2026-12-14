@@ -153,7 +153,7 @@ except:
   return NULL;
 }
 
-SchemeEntrance *scheme_enter(
+SchemeEntrance *scheme_entrance(
     MuonEngine *engine, MuonSchemeType *scheme, size_t rank) {
   size_t size;
   if (rare((size = struct_size(SchemeEntrance, argv, scheme->argc)) == 0))
