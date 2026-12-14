@@ -5,14 +5,6 @@
 #include <assert.h>
 #include <stddef.h>
 
-/// The result of opening @a type, where a type that points at the scheme being
-/// opened has rise @a rise
-static MuonType *open_result(MuonType *type, size_t rise) {
-  if (type->rise == rise)
-    return type_series((Attitude) {type, 0})->result;
-  return type;
-}
-
 MuonType *scheme_open(
     Inductor *inductor, MuonSchemeType *scheme, MuonType *const argv[]) {
   MuonEngine *engine = inductor->engine;
@@ -154,6 +146,12 @@ except:
     *next = (struct TypeSeries) {};
   }
   return NULL;
+}
+
+MuonType *open_result(MuonType *type, size_t rise) {
+  if (type->rise == rise)
+    return type_series((Attitude) {type, 0})->result;
+  return type;
 }
 
 void scheme_close(MuonSchemeType *scheme) {

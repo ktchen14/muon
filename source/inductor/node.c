@@ -288,11 +288,8 @@ MUON_HINT(nonnull) static const void *scheme_expr_next(
   for (size_t i = 0; i < scheme_type->argc; i++) {
     MuonBinder binder = scheme_type->argv[i];
 
-    MuonType *join = type_series((Attitude) {binder.join, 1})->result;
-    allocation[i]->join = join != NULL ? join : binder.join;
-
-    MuonType *meet = type_series((Attitude) {binder.meet, 0})->result;
-    allocation[i]->meet = meet != NULL ? meet : binder.meet;
+    allocation[i]->join = open_result(binder.join, 1);
+    allocation[i]->meet = open_result(binder.meet, 1);
   }
 
   scheme_close(scheme_type);
