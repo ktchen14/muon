@@ -23,16 +23,15 @@ MuonType *scheme_open(
   // opening a type doesn't depend on its charge, each is walked at charge 0.
   Attitude series = {};
 
-  // A type is opened only if it points at the scheme being opened, which is
-  // just when its rise is one more than the binders around it, so whether to
-  // open it, and its result, doesn't depend on where it's found
+  // A type is opened only if it points at the scheme being opened
   Attitude attitude = {&scheme->as_type, 0};
   attitude = type_continue((Attitude) {}, attitude);
+
+  // The rise of a type in this one that points at the scheme being opened: the
+  // number of scheme types entered so far
+  size_t rise = 1;
   do {
-    // The rise of a type in this one that points at the scheme being opened. A
-    // scheme type is one more binder out from what's inside it.
     MuonSchemeType *scheme_type = muon_type_cast(attitude.type, scheme_type);
-    size_t rise = attitude.type->rise + (scheme_type != NULL);
 
     // Continue into the next type in this one that's still to be opened. A
     // binder of a scheme type has a meet and a join, so both are opened.
@@ -51,8 +50,13 @@ MuonType *scheme_open(
           !attitude_isnull(other) && other.type->rise == rise
           && type_series(other)->result == NULL)
         attitude = type_continue(attitude, other);
-      else
+      else {
         type_cursor(attitude)->i++;
+        continue;
+      }
+
+      if (muon_type_cast(attitude.type, scheme_type) != NULL)
+        rise++;
       continue;
     }
 
@@ -144,6 +148,9 @@ MuonType *scheme_open(
       case MUON_SKOLEM_TYPE:
         unreachable();
     }
+
+    if (scheme_type != NULL)
+      rise--;
 
     // Its cursor is done with, so put the attitude in the series
     Attitude returned_from = attitude;
