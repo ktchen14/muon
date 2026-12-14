@@ -258,23 +258,10 @@ MUON_HINT(nonnull) static const void *scheme_expr_next(
   size_t rank = ++inductor->rank;
 
   SchemeEntrance *entrance;
-  MuonType *matter;
-  if ((entrance = scheme_enter(engine, scheme_type, rank, &matter)) == NULL)
+  if ((entrance = scheme_enter(engine, scheme_type, rank)) == NULL)
     return NULL;
   entrance->anterior = inductor->entrance;
   inductor->entrance = entrance;
-
-  // TODO: This is a hack. The opened matter is needed only once the body is
-  // inferred, in scheme_expr_return(), to restrain the body to it. Rather than
-  // open the scheme a second time there, keep it in the body's target slot
-  // until then. That's the type node_restrain() puts there anyway, just early:
-  // only this scheme expression restrains its body, and nothing reads a target
-  // slot during induction. This should go once a scope of the ∀ expression can
-  // hold what it opened (along with each name bound to its ρ, see below).
-  MuonNode *body = &node->matter->as_node;
-  const size_t *body_offset = &inductor->node_offset[body->tag];
-  assert(*body_offset + body->id < body_offset[1]);
-  inductor->node[*body_offset + body->id].target = matter;
 
   // The body names each variable as its ρ
   const size_t *offset = &inductor->node_offset[MUON_SCHEME_MEMBER_NODE];
@@ -292,13 +279,9 @@ MUON_HINT(nonnull) static MuonType *scheme_expr_return(
     Inductor *inductor, MuonSchemeExpr *node) {
   MuonType *sign_type = sign_result(inductor, &node->sign->as_sign);
 
-  // TODO: This is a hack. scheme_expr_next() left the matter, opened with each
-  // variable's ρ, in the body's target slot. See there.
-  MuonType *scheme_matter = node_target_type(inductor, &node->matter->as_node);
-  assert(scheme_matter != NULL);
-
   // The body check is at the rank of the body, so leave it only afterward
-  if (node_restrain(inductor, &node->matter->as_node, scheme_matter) == NULL)
+  MuonType *matter = inductor->entrance->matter;
+  if (node_restrain(inductor, &node->matter->as_node, matter) == NULL)
     return NULL;
 
   inductor->entrance = inductor->entrance->anterior;

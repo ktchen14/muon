@@ -13,6 +13,9 @@ struct SchemeEntrance {
   /// The opening below this one in its stack, or NULL if it's the bottom
   SchemeEntrance *anterior;
 
+  /// The matter of the scheme, opened with these skolem types
+  MuonType *matter;
+
   /// The skolem type opened for each binder of the scheme
   MuonSkolemType *argv[];
 };
@@ -37,12 +40,10 @@ struct SchemeEntrance {
  * @brief Enter the @a scheme at the @a rank, with a skolem type for each of its
  * binders
  *
- * Set @a matter to the matter of the @a scheme, opened with those skolem types.
- *
  * Return the entrance, or NULL on failure.
  */
 SchemeEntrance *scheme_enter(
-    MuonEngine *engine, MuonSchemeType *scheme, size_t rank, MuonType **matter)
+    MuonEngine *engine, MuonSchemeType *scheme, size_t rank)
   MUON_HINT_SUFFIX(nonnull);
 
 /// The result of opening @a type in scheme_open(), where a type that points at

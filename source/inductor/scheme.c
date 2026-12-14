@@ -154,10 +154,7 @@ except:
 }
 
 SchemeEntrance *scheme_enter(
-    MuonEngine *engine,
-    MuonSchemeType *scheme,
-    size_t rank,
-    MuonType **matter) {
+    MuonEngine *engine, MuonSchemeType *scheme, size_t rank) {
   size_t size;
   if (rare((size = struct_size(SchemeEntrance, argv, scheme->argc)) == 0))
     return errno = ENOMEM, NULL;
@@ -182,7 +179,7 @@ SchemeEntrance *scheme_enter(
     view->argv[i] = &argument->as_type;
   }
 
-  if ((*matter = scheme_open(engine, scheme, view->argv)) == NULL)
+  if ((view->entrance.matter = scheme_open(engine, scheme, view->argv)) == NULL)
     return NULL;
 
   for (size_t i = 0; i < scheme->argc; i++) {
