@@ -6,6 +6,14 @@
 #include <errno.h>
 #include <stddef.h>
 
+/// The result of opening @a type in scheme_open(), where a type that points at
+/// the scheme being opened has rise @a rise
+[[gnu::nonnull]] static MuonType *open_result(MuonType *type, size_t rise) {
+  if (type->rise == rise)
+    return type_series((Attitude) {type, 0})->result;
+  return type;
+}
+
 MuonType *scheme_open(
     Inductor *inductor, MuonSchemeType *scheme, MuonType *const argv[]) {
   MuonEngine *engine = inductor->engine;
@@ -210,12 +218,6 @@ SchemeEntrance *scheme_enter(
 
   scheme_close(scheme);
   return entrance;
-}
-
-MuonType *open_result(MuonType *type, size_t rise) {
-  if (type->rise == rise)
-    return type_series((Attitude) {type, 0})->result;
-  return type;
 }
 
 void scheme_close(MuonSchemeType *scheme) {
