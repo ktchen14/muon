@@ -35,7 +35,7 @@ MuonType *scheme_open(
 
     if (!attitude_isnull(next)) {
       assert(next.type->rise <= rise);
-      if (next.type->rise < rise || type_series(next)->result != NULL)
+      if (open_result(next.type, rise) != NULL)
         continue;
 
       attitude = type_continue(attitude, next);
@@ -162,8 +162,8 @@ void scheme_close(MuonSchemeType *scheme) {
   assert(type_series(series)->result != NULL);
 
   while (!attitude_isnull(series)) {
-    struct TypeSeries *entry = type_series(series);
-    series = attitude_decode(entry->next);
-    *entry = (struct TypeSeries) {};
+    struct TypeSeries *next = type_series(series);
+    series = attitude_decode(next->next);
+    *next = (struct TypeSeries) {};
   }
 }
