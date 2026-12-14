@@ -34,7 +34,7 @@ static inline MuonType *sign_result(const Inductor *inductor, MuonSign *sign) {
  * - @a node was created after @a inductor
  * - @a node has no induced type
  */
-MuonType *node_restrain(Inductor *inductor, MuonNode *node, MuonType *type) {
+MuonType *coerce_node(Inductor *inductor, MuonNode *node, MuonType *type) {
   assert(node->engine == inductor->engine);
   assert(type->engine == inductor->engine);
 
@@ -118,7 +118,7 @@ MUON_HINT(nonnull) static MuonType *boolean_expr_return(
 MUON_HINT(nonnull) static MuonType *cast_expr_return(
     Inductor *inductor, MuonCastExpr *expr) {
   MuonType *sign_type = sign_result(inductor, expr->sign);
-  if (node_restrain(inductor, &expr->matter->as_node, sign_type) == NULL)
+  if (coerce_node(inductor, &expr->matter->as_node, sign_type) == NULL)
     return NULL;
   return sign_type;
 }
@@ -139,7 +139,7 @@ MUON_HINT(nonnull) static MuonType *instance_expr_return(
     return NULL;
 
   MuonType *target = &instance_type->as_type;
-  if (node_restrain(inductor, &expr->matter->as_node, target) == NULL)
+  if (coerce_node(inductor, &expr->matter->as_node, target) == NULL)
     return NULL;
 
   return &result->as_type;
@@ -176,7 +176,7 @@ MUON_HINT(nonnull) static MuonType *invoke_expr_return(
     return NULL;
 
   MuonType *target = &instance_type->as_type;
-  if (node_restrain(inductor, &expr->operator->as_node, target) == NULL)
+  if (coerce_node(inductor, &expr->operator->as_node, target) == NULL)
     return NULL;
 
   return &result->as_type;
@@ -281,7 +281,7 @@ MUON_HINT(nonnull) static MuonType *scheme_expr_return(
 
   // The body check is at the rank of the body, so leave it only afterward
   MuonType *matter = inductor->entrance->matter;
-  if (node_restrain(inductor, &node->matter->as_node, matter) == NULL)
+  if (coerce_node(inductor, &node->matter->as_node, matter) == NULL)
     return NULL;
 
   inductor->entrance = inductor->entrance->anterior;
@@ -314,7 +314,7 @@ MUON_HINT(nonnull) static MuonType *switch_expr_return(
 
   for (size_t i = 0; i < expr->argc; i++) {
     MuonSwitchCase *argument = expr->argv[i];
-    if (node_restrain(inductor, &argument->as_node, &result->as_type) == NULL)
+    if (coerce_node(inductor, &argument->as_node, &result->as_type) == NULL)
       return NULL;
   }
 
@@ -339,7 +339,7 @@ MUON_HINT(nonnull) static MuonType *vector_expr_return(
 
   for (size_t i = 0; i < expr->argc; i++) {
     MuonNode *argument = &expr->argv[i]->as_node;
-    if (node_restrain(inductor, argument, &matter_type->as_type) == NULL)
+    if (coerce_node(inductor, argument, &matter_type->as_type) == NULL)
       return NULL;
   }
 
@@ -522,7 +522,7 @@ MUON_HINT(nonnull) static MuonType *coercion_stmt_return(
     return NULL;
 
   // TODO: ensure that this isn't tautological
-  if (node_restrain(inductor, &stmt->expr->as_node, &lambda_type->as_type)
+  if (coerce_node(inductor, &stmt->expr->as_node, &lambda_type->as_type)
       == NULL)
     return NULL;
 
@@ -572,7 +572,7 @@ MUON_HINT(nonnull) static MuonType *define_stmt_return(
   MuonImplicitType *result;
   if ((result = muon_implicit_type(inductor->engine, inductor->rank)) == NULL)
     return NULL;
-  if (node_restrain(inductor, &stmt->expr->as_node, &result->as_type) == NULL)
+  if (coerce_node(inductor, &stmt->expr->as_node, &result->as_type) == NULL)
     return NULL;
   return &result->as_type;
 }
