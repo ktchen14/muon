@@ -154,7 +154,9 @@ except:
 }
 
 SchemeEntrance *scheme_entrance(
-    MuonEngine *engine, MuonSchemeType *scheme, size_t rank) {
+    Inductor *inductor, MuonSchemeType *scheme, size_t rank) {
+  MuonEngine *engine = inductor->engine;
+
   size_t size;
   if (rare((size = struct_size(SchemeEntrance, argv, scheme->argc)) == 0))
     return errno = ENOMEM, NULL;
@@ -179,8 +181,10 @@ SchemeEntrance *scheme_entrance(
     view->argv[i] = &argument->as_type;
   }
 
-  if ((view->entrance.matter = scheme_open(engine, scheme, view->argv)) == NULL)
+  MuonType *matter;
+  if ((matter = scheme_open(engine, scheme, view->argv)) == NULL)
     return NULL;
+  view->entrance.matter = matter;
 
   for (size_t i = 0; i < scheme->argc; i++) {
 #pragma GCC diagnostic push
@@ -199,6 +203,12 @@ SchemeEntrance *scheme_entrance(
   }
 
   scheme_close(scheme);
+
+  // TODO: This should be a generalization rule that holds the entrance, which
+  // isn't iterated as a constraint
+  if (rule_insert(inductor, matter, &scheme->as_type) == NULL)
+    return NULL;
+
   return &view->entrance;
 }
 

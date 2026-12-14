@@ -38,12 +38,12 @@ struct SchemeEntrance {
 
 /**
  * @brief Enter the @a scheme at the @a rank, with a skolem type for each of its
- * binders
+ * binders, and draw a rule from its opened matter to it
  *
  * Return the entrance, or NULL on failure.
  */
 SchemeEntrance *scheme_entrance(
-    MuonEngine *engine, MuonSchemeType *scheme, size_t rank)
+    Inductor *inductor, MuonSchemeType *scheme, size_t rank)
   MUON_HINT_SUFFIX(nonnull);
 
 /// The result of opening @a type in scheme_open(), where a type that points at
