@@ -46,6 +46,18 @@ SchemeEntrance *scheme_entrance(
     Inductor *inductor, MuonSchemeType *scheme, size_t rank)
   MUON_HINT_SUFFIX(nonnull);
 
+/**
+ * @brief Instantiate the @a scheme at the @a rank, with a fresh implicit type
+ * for each of its binders, for the @a reason
+ *
+ * Each implicit type is coerced to lie within its binder's bounds.
+ *
+ * Return the instantiated matter, or NULL on failure.
+ */
+MuonType *scheme_instance(
+    Inductor *inductor, MuonSchemeType *scheme, size_t rank, MuonNode *reason)
+  MUON_HINT_SUFFIX(nonnull(1, 2));
+
 /// The result of opening @a type in scheme_open(), where a type that points at
 /// the scheme being opened has rise @a rise
 [[gnu::nonnull]] MuonType *open_result(MuonType *type, size_t rise);

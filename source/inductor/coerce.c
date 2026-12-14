@@ -151,44 +151,11 @@ static int coerce_step(
     if ((scheme_type = muon_type_cast(source, scheme_type)) == NULL)
       return coerce(inductor, source, instance_type->matter, reason);
 
-    MuonEngine *engine = inductor->engine;
-
-    // Each variable becomes a fresh implicit type α at the site
-    MuonType *argv[scheme_type->argc + 1];
-    for (size_t i = 0; i < scheme_type->argc; i++) {
-      MuonImplicitType *argument;
-      if ((argument = muon_implicit_type(engine, instance_type->site)) == NULL)
-        return -1;
-      argv[i] = &argument->as_type;
-    }
-
     MuonType *matter;
-    if ((matter = scheme_open(inductor->engine, scheme_type, argv)) == NULL)
+    if ((matter = scheme_instance(
+             inductor, scheme_type, instance_type->site, reason))
+        == NULL)
       return -1;
-
-    MuonBinder binderv[scheme_type->argc + 1];
-    for (size_t i = 0; i < scheme_type->argc; i++) {
-      MuonBinder binder = scheme_type->argv[i];
-      binder.join = open_result(binder.join, 1);
-      binder.meet = open_result(binder.meet, 1);
-      binderv[i] = binder;
-    }
-
-    scheme_close(scheme_type);
-
-    // ∀(L <: a <: U), restrain L <: α <: U where α is the instance of a
-    for (size_t i = 0; i < scheme_type->argc; i++) {
-      if (!is_bottom_type(binderv[i].join)) {
-        if (coerce(inductor, binderv[i].join, argv[i], reason) == -1)
-          return -1;
-      }
-
-      if (!is_object_type(binderv[i].meet)) {
-        if (coerce(inductor, argv[i], binderv[i].meet, reason) == -1)
-          return -1;
-      }
-    }
-
     return coerce(inductor, matter, instance_type->matter, reason);
   }
 
