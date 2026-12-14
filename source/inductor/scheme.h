@@ -5,6 +5,18 @@
 
 #include <stddef.h>
 
+typedef struct SchemeEntrance SchemeEntrance;
+
+/// A scheme opened with a skolem type for each of its binders, in a stack of
+/// them
+struct SchemeEntrance {
+  /// The opening below this one in its stack, or NULL if it's the bottom
+  SchemeEntrance *anterior;
+
+  /// The skolem type opened for each binder of the scheme
+  MuonSkolemType *argv[];
+};
+
 /**
  * @brief Open the @a scheme with @a argv[i] for each bound type in it that
  * points at its <em>i</em>th variable
