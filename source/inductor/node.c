@@ -18,10 +18,22 @@ static inline MuonType *node_result(const Inductor *inductor, MuonNode *node) {
   return assert(result != NULL), result;
 }
 
+/// Return the source type of the @a expr in the @a inductor
+[[gnu::nonnull, gnu::pure, gnu::returns_nonnull]]
+static inline MuonType *expr_result(const Inductor *inductor, MuonExpr *expr) {
+  return node_result(inductor, &expr->as_node);
+}
+
 /// Return the source type of the @a sign in the @a inductor
 [[gnu::nonnull, gnu::pure, gnu::returns_nonnull]]
 static inline MuonType *sign_result(const Inductor *inductor, MuonSign *sign) {
   return node_result(inductor, &sign->as_node);
+}
+
+/// Return the source type of the @a view in the @a inductor
+[[gnu::nonnull, gnu::pure, gnu::returns_nonnull]]
+static inline MuonType *view_result(const Inductor *inductor, MuonView *view) {
+  return node_result(inductor, &view->as_node);
 }
 
 /**
@@ -160,7 +172,7 @@ MUON_HINT(nonnull) static MuonType *invoke_expr_return(
     Inductor *inductor, MuonInvokeExpr *expr) {
   MuonEngine *engine = inductor->engine;
 
-  MuonType *argument_type = node_result(inductor, &expr->argument->as_node);
+  MuonType *argument_type = expr_result(inductor, expr->argument);
 
   MuonImplicitType *result;
   if ((result = muon_implicit_type(engine, inductor->rank)) == NULL)
@@ -187,8 +199,8 @@ MUON_HINT(nonnull) static MuonType *invoke_expr_return(
 
 MUON_HINT(nonnull) static MuonType *lambda_expr_return(
     Inductor *inductor, MuonLambdaExpr *expr) {
-  MuonType *argument = node_result(inductor, &expr->argument->as_node);
-  MuonType *matter = node_result(inductor, &expr->matter->as_node);
+  MuonType *argument = view_result(inductor, expr->argument);
+  MuonType *matter = expr_result(inductor, expr->matter);
 
   MuonCoreType *result;
   if ((result = muon_lambda_type(inductor->engine, argument, matter)) == NULL)
@@ -199,9 +211,8 @@ MUON_HINT(nonnull) static MuonType *lambda_expr_return(
 MUON_HINT(nonnull) static MuonType *name_expr_return(
     Inductor *inductor, MuonNameExpr *expr) {
   MuonNode *target = detect_evince_loose(inductor->detect, &expr->as_node);
-  if (target != NULL) {
+  if (target != NULL)
     return node_result(inductor, target);
-  }
 
   if (inductor->module != NULL) {
     for (size_t i = 0; i < inductor->module->argc; i++) {
@@ -298,7 +309,7 @@ MUON_HINT(nonnull) static MuonType *switch_case_return(
   MuonType *case_type = node_result(inductor, target);
   assert(case_type->tag != MUON_SCHEME_TYPE);
 
-  MuonType *expr_type = node_result(inductor, &node->expr->as_node);
+  MuonType *expr_type = expr_result(inductor, node->expr);
 
   MuonCoreType *result;
   if ((result = muon_lambda_type(inductor->engine, case_type, expr_type))
@@ -386,8 +397,8 @@ MUON_HINT(nonnull) static MuonType *integer_sign_return(
 
 MUON_HINT(nonnull) static MuonType *lambda_sign_return(
     Inductor *inductor, MuonLambdaSign *sign) {
-  MuonType *argument_type = node_result(inductor, &sign->argument->as_node);
-  MuonType *output_type = node_result(inductor, &sign->output->as_node);
+  MuonType *argument_type = sign_result(inductor, sign->argument);
+  MuonType *output_type = sign_result(inductor, sign->output);
 
   MuonCoreType *result;
   if ((result = muon_lambda_type(inductor->engine, argument_type, output_type))
@@ -504,7 +515,7 @@ MUON_HINT(nonnull) static MuonType *scheme_sign_return(
 
 MUON_HINT(nonnull) static MuonType *vector_sign_return(
     Inductor *inductor, MuonVectorSign *sign) {
-  MuonType *matter = node_result(inductor, &sign->matter->as_node);
+  MuonType *matter = sign_result(inductor, sign->matter);
 
   MuonCoreType *result;
   if ((result = muon_vector_type(inductor->engine, matter)) == NULL)
@@ -514,8 +525,8 @@ MUON_HINT(nonnull) static MuonType *vector_sign_return(
 
 MUON_HINT(nonnull) static MuonType *coercion_stmt_return(
     Inductor *inductor, MuonCoercionStmt *stmt) {
-  MuonType *source = node_result(inductor, &stmt->source->as_node);
-  MuonType *target = node_result(inductor, &stmt->target->as_node);
+  MuonType *source = sign_result(inductor, stmt->source);
+  MuonType *target = sign_result(inductor, stmt->target);
 
   MuonCoreType *lambda_type;
   if ((lambda_type = muon_lambda_type(inductor->engine, source, target))
@@ -617,17 +628,17 @@ MUON_HINT(nonnull) static MuonType *variable_view_return(
 
 MUON_HINT(nonnull) static MuonType *expr_member_return(
     Inductor *inductor, MuonExprMember *member) {
-  return node_result(inductor, &member->expr->as_node);
+  return expr_result(inductor, member->expr);
 }
 
 MUON_HINT(nonnull) static MuonType *sign_member_return(
     Inductor *inductor, MuonSignMember *member) {
-  return node_result(inductor, &member->sign->as_node);
+  return sign_result(inductor, member->sign);
 }
 
 MUON_HINT(nonnull) static MuonType *view_member_return(
     Inductor *inductor, MuonViewMember *member) {
-  return node_result(inductor, &member->view->as_node);
+  return view_result(inductor, member->view);
 }
 
 MUON_HINT(nonnull) static MuonType *script_return(
