@@ -5,13 +5,22 @@
 #include <assert.h>
 #include <stddef.h>
 
+/// The result of opening @a type, where a type that points at the scheme being
+/// opened has rise @a rise
+static MuonType *open_result(MuonType *type, size_t rise) {
+  if (type->rise == rise)
+    return type_series((Attitude) {type, 0})->result;
+  return type;
+}
+
 MuonType *scheme_open(
     Inductor *inductor, MuonSchemeType *scheme, MuonType *const argv[]) {
   MuonEngine *engine = inductor->engine;
 
   assert(scheme->as_type.rise == 0);
 
-  // Each attitude opened so far, linked through its series, with its result
+  // Each type opened so far, linked through its series, with its result. As
+  // opening a type doesn't depend on its charge, each is walked at charge 0.
   Attitude series = {};
 
   // A type is opened only if it points at the scheme being opened, which is
@@ -26,12 +35,13 @@ MuonType *scheme_open(
     size_t rise = attitude.type->rise + (scheme_type != NULL);
 
     // Continue into the next type in this one that's still to be opened. A
-    // binder of a scheme type has a bound at each charge, so both are opened.
-    Attitude next = type_at(attitude, type_cursor(attitude)->i);
+    // binder of a scheme type has a meet and a join, so both are opened.
+    size_t i = type_cursor(attitude)->i;
+    Attitude next = {type_at(attitude, i).type, 0};
     if (!attitude_isnull(next)) {
       Attitude other = {};
-      if (scheme_type != NULL && type_cursor(attitude)->i < scheme_type->argc)
-        other = type_at(attitude_invert(attitude), type_cursor(attitude)->i);
+      if (scheme_type != NULL && i < scheme_type->argc)
+        other = (Attitude) {scheme_type->argv[i].join, 0};
 
       assert(next.type->rise <= rise);
 
@@ -59,12 +69,7 @@ MuonType *scheme_open(
         MuonType *result_argv[core_argc(core) + 1];
         for (size_t i = 0; i < core_argc(core); i++) {
           MuonCoreMember member = core_at(core, i);
-          Attitude argument = {
-            core_type->argv[member.i], attitude.charge ^ member.variance
-          };
-          if (argument.type->rise == rise)
-            argument.type = type_series(argument)->result;
-          result_argv[member.i] = argument.type;
+          result_argv[member.i] = open_result(core_type->argv[member.i], rise);
         }
 
         MuonCoreType *core_result;
@@ -77,10 +82,7 @@ MuonType *scheme_open(
       case IS_CONCRETE_TYPE(MuonJoinType *join_type) {
         MuonType *result_argv[join_type->argc + 1];
         for (size_t i = 0; i < join_type->argc; i++) {
-          Attitude argument = {join_type->argv[i], attitude.charge};
-          if (argument.type->rise == rise)
-            argument.type = type_series(argument)->result;
-          result_argv[i] = argument.type;
+          result_argv[i] = open_result(join_type->argv[i], rise);
         }
 
         MuonJoinType *join_result;
@@ -94,10 +96,7 @@ MuonType *scheme_open(
       case IS_CONCRETE_TYPE(MuonMeetType *meet_type) {
         MuonType *result_argv[meet_type->argc + 1];
         for (size_t i = 0; i < meet_type->argc; i++) {
-          Attitude argument = {meet_type->argv[i], attitude.charge};
-          if (argument.type->rise == rise)
-            argument.type = type_series(argument)->result;
-          result_argv[i] = argument.type;
+          result_argv[i] = open_result(meet_type->argv[i], rise);
         }
 
         MuonMeetType *meet_result;
@@ -109,14 +108,12 @@ MuonType *scheme_open(
       }
 
       case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type) {
-        Attitude result_matter = {scheme_type->matter, attitude.charge};
-        if (result_matter.type->rise == rise)
-          result_matter.type = type_series(result_matter)->result;
+        MuonType *result_matter = open_result(scheme_type->matter, rise);
 
         // The scheme being opened isn't rebuilt: its result is its matter. It's
         // put in the series last, so the series starts at it.
         if (scheme_type == scheme) {
-          result = result_matter.type;
+          result = result_matter;
           break;
         }
 
@@ -124,23 +121,15 @@ MuonType *scheme_open(
         for (size_t i = 0; i < scheme_type->argc; i++) {
           MuonBinder binder = scheme_type->argv[i];
 
-          // As with a skolem type, the meet is at charge 0 and the join at 1
-          Attitude meet = {binder.meet, 0};
-          if (meet.type->rise == rise)
-            meet.type = type_series(meet)->result;
-          binder.meet = meet.type;
-
-          Attitude join = {binder.join, 1};
-          if (join.type->rise == rise)
-            join.type = type_series(join)->result;
-          binder.join = join.type;
+          binder.meet = open_result(binder.meet, rise);
+          binder.join = open_result(binder.join, rise);
 
           result_argv[i] = binder;
         }
 
         MuonSchemeType *scheme_result;
         if ((scheme_result = muon_scheme_type(
-                 engine, result_matter.type, scheme_type->argc, result_argv))
+                 engine, result_matter, scheme_type->argc, result_argv))
             == NULL)
           goto except;
         result = &scheme_result->as_type;
@@ -155,12 +144,13 @@ MuonType *scheme_open(
     }
 
     // Its cursor is done with, so put the attitude in the series
-    Attitude attitude2 = attitude;
+    Attitude returned_from = attitude;
     attitude = type_return(attitude);
-    struct TypeSeries *entry = type_series(attitude2);
-    entry->next = attitude_encode(series);
-    entry->result = result;
-    series = attitude2;
+
+    *type_series(returned_from) = (struct TypeSeries) {
+      .next = attitude_encode(series), .result = result
+    };
+    series = returned_from;
   } while (!attitude_isnull(attitude));
 
   return type_series((Attitude) {&scheme->as_type, 0})->result;
