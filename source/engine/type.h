@@ -179,9 +179,8 @@ static inline Attitude type_at(Attitude origin, size_t i) {
 
     case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type)
       if (i < scheme_type->argc) {
-        MuonBinder binder = scheme_type->argv[i];
         MuonType *next = (MuonType *[]) {
-          binder.meet, binder.join
+          scheme_type->argv[i].meet, scheme_type->argv[i].join
         }[origin.charge];
         return (Attitude) {next, origin.charge};
       }

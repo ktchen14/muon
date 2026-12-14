@@ -17,38 +17,38 @@ MuonType *scheme_open(
   // A type is opened only if it points at the scheme being opened, which is
   // just when its rise is one more than the binders around it, so whether to
   // open it, and its result, doesn't depend on where it's found
-  Attitude cursor = {&scheme->as_type, 0};
-  cursor = type_continue((Attitude) {}, cursor);
+  Attitude attitude = {&scheme->as_type, 0};
+  attitude = type_continue((Attitude) {}, attitude);
   do {
-    struct TypeCursor *position = type_cursor(cursor);
-
     // The rise of a type in this one that points at the scheme being opened. A
     // scheme type is one more binder out from what's inside it.
-    MuonSchemeType *scheme_type = muon_type_cast(cursor.type, scheme_type);
-    size_t rise = cursor.type->rise + (scheme_type != NULL);
+    MuonSchemeType *scheme_type = muon_type_cast(attitude.type, scheme_type);
+    size_t rise = attitude.type->rise + (scheme_type != NULL);
 
     // Continue into the next type in this one that's still to be opened. A
     // binder of a scheme type has a bound at each charge, so both are opened.
-    Attitude next = type_at(cursor, position->i);
+    Attitude next = type_at(attitude, type_cursor(attitude)->i);
     if (!attitude_isnull(next)) {
       Attitude other = {};
-      if (scheme_type != NULL && position->i < scheme_type->argc)
-        other = type_at(attitude_invert(cursor), position->i);
+      if (scheme_type != NULL && type_cursor(attitude)->i < scheme_type->argc)
+        other = type_at(attitude_invert(attitude), type_cursor(attitude)->i);
 
       assert(next.type->rise <= rise);
+
       if (next.type->rise == rise && type_series(next)->result == NULL)
-        cursor = type_continue(cursor, next);
-      else if (!attitude_isnull(other) && other.type->rise == rise
-               && type_series(other)->result == NULL)
-        cursor = type_continue(cursor, other);
+        attitude = type_continue(attitude, next);
+      else if (
+          !attitude_isnull(other) && other.type->rise == rise
+          && type_series(other)->result == NULL)
+        attitude = type_continue(attitude, other);
       else
-        position->i++;
+        type_cursor(attitude)->i++;
       continue;
     }
 
     // Each type in this one is opened, so rebuild it with each result
     MuonType *result = NULL;
-    switch ON_ABSTRACT_TYPE(cursor.type) {
+    switch ON_ABSTRACT_TYPE(attitude.type) {
       case IS_CONCRETE_TYPE(MuonBoundType *bound_type)
         assert(argv[bound_type->index]->rise == 0);
         result = argv[bound_type->index];
@@ -60,7 +60,7 @@ MuonType *scheme_open(
         for (size_t i = 0; i < core_argc(core); i++) {
           MuonCoreMember member = core_at(core, i);
           Attitude argument = {
-            core_type->argv[member.i], cursor.charge ^ member.variance
+            core_type->argv[member.i], attitude.charge ^ member.variance
           };
           if (argument.type->rise == rise)
             argument.type = type_series(argument)->result;
@@ -77,7 +77,7 @@ MuonType *scheme_open(
       case IS_CONCRETE_TYPE(MuonJoinType *join_type) {
         MuonType *result_argv[join_type->argc + 1];
         for (size_t i = 0; i < join_type->argc; i++) {
-          Attitude argument = {join_type->argv[i], cursor.charge};
+          Attitude argument = {join_type->argv[i], attitude.charge};
           if (argument.type->rise == rise)
             argument.type = type_series(argument)->result;
           result_argv[i] = argument.type;
@@ -94,7 +94,7 @@ MuonType *scheme_open(
       case IS_CONCRETE_TYPE(MuonMeetType *meet_type) {
         MuonType *result_argv[meet_type->argc + 1];
         for (size_t i = 0; i < meet_type->argc; i++) {
-          Attitude argument = {meet_type->argv[i], cursor.charge};
+          Attitude argument = {meet_type->argv[i], attitude.charge};
           if (argument.type->rise == rise)
             argument.type = type_series(argument)->result;
           result_argv[i] = argument.type;
@@ -109,7 +109,7 @@ MuonType *scheme_open(
       }
 
       case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type) {
-        Attitude result_matter = {scheme_type->matter, cursor.charge};
+        Attitude result_matter = {scheme_type->matter, attitude.charge};
         if (result_matter.type->rise == rise)
           result_matter.type = type_series(result_matter)->result;
 
@@ -155,18 +155,19 @@ MuonType *scheme_open(
     }
 
     // Its cursor is done with, so put the attitude in the series
-    Attitude attitude = cursor;
-    cursor = type_return(cursor);
-    struct TypeSeries *entry = type_series(attitude);
+    Attitude attitude2 = attitude;
+    attitude = type_return(attitude);
+    struct TypeSeries *entry = type_series(attitude2);
     entry->next = attitude_encode(series);
     entry->result = result;
-    series = attitude;
-  } while (!attitude_isnull(cursor));
+    series = attitude2;
+  } while (!attitude_isnull(attitude));
 
   return type_series((Attitude) {&scheme->as_type, 0})->result;
 
 except:
-  while (!attitude_isnull(cursor = type_return(cursor)));
+  while (!attitude_isnull(attitude = type_return(attitude)))
+    ;
 
   // Clear the series of each attitude opened
   while (!attitude_isnull(series)) {
