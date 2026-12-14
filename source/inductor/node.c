@@ -269,8 +269,21 @@ MUON_HINT(nonnull) static const void *scheme_expr_next(
     argv[i] = &allocation[i]->as_type;
   }
 
-  if (scheme_open(inductor, scheme_type, argv) == NULL)
+  MuonType *matter;
+  if ((matter = scheme_open(inductor, scheme_type, argv)) == NULL)
     return NULL;
+
+  // TODO: This is a hack. The opened matter is needed only once the body is
+  // inferred, in scheme_expr_return(), to restrain the body to it. Rather than
+  // open the scheme a second time there, keep it in the body's target slot
+  // until then. That's the type node_restrain() puts there anyway, just early:
+  // only this scheme expression restrains its body, and nothing reads a target
+  // slot during induction. This should go once a scope of the ∀ expression can
+  // hold what it opened (along with each name bound to its ρ, see below).
+  MuonNode *body = &node->matter->as_node;
+  const size_t *body_offset = &inductor->node_offset[body->tag];
+  assert(*body_offset + body->id < body_offset[1]);
+  inductor->node[*body_offset + body->id].target = matter;
 
   for (size_t i = 0; i < scheme_type->argc; i++) {
     MuonBinder binder = scheme_type->argv[i];
@@ -303,19 +316,11 @@ MUON_HINT(nonnull) static const void *scheme_expr_next(
 MUON_HINT(nonnull) static MuonType *scheme_expr_return(
     Inductor *inductor, MuonSchemeExpr *node) {
   MuonType *sign_type = sign_result(inductor, &node->sign->as_sign);
-  MuonSchemeType *scheme_type = muon_type_cast(sign_type, scheme_type);
-  assert(scheme_type != NULL);
 
-  // Open the matter with each variable's ρ. It's the same as when the body was
-  // opened, since a sign has no instantiation site in it.
-  MuonType *argv[scheme_type->argc + 1];
-  for (size_t i = 0; i < scheme_type->argc; i++)
-    argv[i] = node_type(inductor, &node->sign->argv[i]->as_node);
-
-  MuonType *scheme_matter;
-  if ((scheme_matter = scheme_open(inductor, scheme_type, argv)) == NULL)
-    return NULL;
-  scheme_close(scheme_type);
+  // TODO: This is a hack. scheme_expr_next() left the matter, opened with each
+  // variable's ρ, in the body's target slot. See there.
+  MuonType *scheme_matter = node_target_type(inductor, &node->matter->as_node);
+  assert(scheme_matter != NULL);
 
   // The body check is at the rank of the body, so leave it only afterward
   if (node_restrain(inductor, &node->matter->as_node, scheme_matter) == NULL)
