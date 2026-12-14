@@ -243,6 +243,8 @@ MUON_HINT(nonnull) static MuonType *record_expr_return(
 
 MUON_HINT(nonnull) static const void *scheme_expr_next(
     Inductor *inductor, MuonSchemeExpr *node, MuonNode *next) {
+  MuonEngine *engine = inductor->engine;
+
   // Only open the body once the sign is built
   if (next->tag == MUON_SCHEME_SIGN_NODE)
     return node;
@@ -253,13 +255,11 @@ MUON_HINT(nonnull) static const void *scheme_expr_next(
   assert(scheme_type->argc == node->sign->argc);
 
   // Enter the scope of the body
-  inductor->rank++;
+  size_t rank = ++inductor->rank;
 
   SchemeEntrance *entrance;
   MuonType *matter;
-  if ((entrance = scheme_enter(
-           inductor->engine, scheme_type, inductor->rank, &matter))
-      == NULL)
+  if ((entrance = scheme_enter(engine, scheme_type, rank, &matter)) == NULL)
     return NULL;
   entrance->anterior = inductor->entrance;
   inductor->entrance = entrance;
