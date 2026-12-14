@@ -162,60 +162,66 @@ SchemeEntrance *scheme_enter(
     MuonType **matter) {
   MuonEngine *engine = inductor->engine;
 
+  // The entrance's argv holds each skolem type in turn as its allocation, as a
+  // type to open the scheme with, and once it's activated. Each is a view of
+  // the same argv in this union, so no pointer is cast. In terms of ISO/IEC
+  // 9899:2018 (C17):
+  //
+  // - A structure with a flexible array member may be a member of a union
+  //   (6.7.2.1p3).
+  // - Reading a member of a union other than the one last stored reinterprets
+  //   the stored value's object representation as the member's type (6.5.2.3p3
+  //   and its footnote).
+  // - Each pointer to a structure type has the same representation, which is
+  //   meant to make them interchangeable as members of a union (6.2.5p28 and
+  //   its footnote). A pointer to a skolem type also points to its initial
+  //   member, its type (6.7.2.1p15).
+  typedef union {
+    SchemeEntrance entrance;
+
+    struct {
+      char _1[offsetof(SchemeEntrance, argv)];
+      struct MuonSkolemType *skolem_argv[];
+    };
+
+    struct {
+      char _2[offsetof(SchemeEntrance, argv)];
+      MuonType *argv[];
+    };
+  } View;
+
   size_t size;
-  if (rare(size = struct_size(SchemeEntrance, argv, scheme->argc)) == 0)
+  if (rare((size = struct_size(View, entrance.argv, scheme->argc)) == 0))
     return errno = ENOMEM, NULL;
 
-  SchemeEntrance *entrance;
-  if ((entrance = engine_allocate(engine, size)) == NULL)
+  View *view;
+  if ((view = engine_allocate(engine, size)) == NULL)
     return NULL;
 
-  // The entrance's argv holds each skolem type twice over. First it's written
-  // as a MuonType * to open the scheme with, then again as a MuonSkolemType *
-  // once it's activated. In terms of ISO/IEC 9899:2018 (C17):
-  //
-  // - The entrance is allocated, so it has no declared type, and each store to
-  //   an element gives it the effective type of the lvalue stored through, for
-  //   each access up to the next store (6.5p6). So each element is read only
-  //   as the type it was last stored as (6.5p7).
-  // - Each pointer to a structure type has the same representation and
-  //   alignment (6.2.5p28), so the argv can be converted to a MuonType **
-  //   (6.3.2.3p7).
-  // - A pointer to a skolem type, converted, points to its initial member, and
-  //   vice versa (6.7.2.1p15), so each element read as a MuonType * converts
-  //   back to its skolem type. Its const can be cast away, as the skolem type
-  //   isn't defined const (6.7.3p6).
-  MuonType **argv = (MuonType **) entrance->argv;
-
-  // Allocate a skolem type ρ for each variable first, so a bound can mention
-  // any of them
   for (size_t i = 0; i < scheme->argc; i++) {
     MuonName *name = scheme->argv[i].name;
 
-    struct MuonSkolemType *allocation;
-    if ((allocation = skolem_type_allocate(engine, name, rank)) == NULL)
+    struct MuonSkolemType *argument;
+    if ((argument = skolem_type_allocate(engine, name, rank)) == NULL)
       return NULL;
-    argv[i] = &allocation->as_type;
+    view->skolem_argv[i] = argument;
   }
 
-  if ((*matter = scheme_open(inductor, scheme, argv)) == NULL)
+  if ((*matter = scheme_open(inductor, scheme, view->argv)) == NULL)
     return NULL;
 
   for (size_t i = 0; i < scheme->argc; i++) {
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-    struct MuonSkolemType *allocation = (struct MuonSkolemType *) argv[i];
-#pragma GCC diagnostic pop
+    struct MuonSkolemType *allocation = view->skolem_argv[i];
 
     MuonBinder binder = scheme->argv[i];
     allocation->join = open_result(binder.join, 1);
     allocation->meet = open_result(binder.meet, 1);
-    if ((entrance->argv[i] = skolem_type_activate(allocation)) == NULL)
+    if ((view->entrance.argv[i] = skolem_type_activate(allocation)) == NULL)
       return scheme_close(scheme), NULL;
   }
 
   scheme_close(scheme);
-  return entrance;
+  return &view->entrance;
 }
 
 void scheme_close(MuonSchemeType *scheme) {
