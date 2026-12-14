@@ -160,11 +160,13 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   MuonInstanceType *instance_type;
   if ((instance_type = muon_type_cast(target, instance_type)) != NULL) {
     MuonSchemeType *scheme_type;
-    if ((scheme_type = muon_type_cast(source, scheme_type)) != NULL) {
-      size_t rank = instance_type->site;
-      if ((source = scheme_instance(inductor, scheme_type, rank)) == NULL)
-        return -1;
-    }
+
+    if ((scheme_type = muon_type_cast(source, scheme_type)) == NULL)
+      return coerce(inductor, source, instance_type->matter);
+
+    size_t rank = instance_type->site;
+    if ((source = scheme_instance(inductor, scheme_type, rank)) == NULL)
+      return -1;
 
     return coerce(inductor, source, instance_type->matter);
   }
