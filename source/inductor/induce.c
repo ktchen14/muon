@@ -409,15 +409,8 @@ int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
     MuonBinder binderv[scheme_type->argc + 1];
     for (size_t i = 0; i < scheme_type->argc; i++) {
       MuonBinder binder = scheme_type->argv[i];
-
-      MuonType *join = type_series((Attitude) {binder.join, 1})->result;
-      if (join != NULL)
-        binder.join = join;
-
-      MuonType *meet = type_series((Attitude) {binder.meet, 0})->result;
-      if (meet != NULL)
-        binder.meet = meet;
-
+      binder.join = open_result(binder.join, 1);
+      binder.meet = open_result(binder.meet, 1);
       binderv[i] = binder;
     }
 

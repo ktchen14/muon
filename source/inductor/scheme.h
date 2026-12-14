@@ -21,8 +21,9 @@ struct SchemeEntrance {
  * @brief Open the @a scheme with @a argv[i] for each bound type in it that
  * points at its <em>i</em>th variable
  *
- * Each type in the @a scheme that points at it is opened, and its result kept
- * until scheme_close(). A type shared among them is opened only once.
+ * Each type in the @a scheme that points at it is opened, and its result is
+ * given by open_result() until scheme_close(). A type shared among them is
+ * opened only once.
  *
  * Each of @a argv must be closed, so no index is ever shifted. Only the paths
  * to the bound types replaced are rebuilt; anything else is shared.
@@ -43,6 +44,10 @@ struct SchemeEntrance {
 SchemeEntrance *scheme_enter(
     Inductor *inductor, MuonSchemeType *scheme, size_t rank, MuonType **matter)
   MUON_HINT_SUFFIX(nonnull);
+
+/// The result of opening @a type in scheme_open(), where a type that points at
+/// the scheme being opened has rise @a rise
+[[gnu::nonnull]] MuonType *open_result(MuonType *type, size_t rise);
 
 /// Clear the series of each type opened in scheme_open() of the @a scheme
 [[gnu::nonnull]] void scheme_close(MuonSchemeType *scheme);
