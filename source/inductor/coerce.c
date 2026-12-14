@@ -24,7 +24,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       && source->rank > target->rank) {
     if ((source = extrude(inductor, source, target->rank, 0)) == NULL)
       return -1;
-  } else if (is_implicit_type(source) && target->rank > source->rank) {
+  }
+
+  if (is_implicit_type(source) && target->rank > source->rank) {
     if ((target = extrude(inductor, target, source->rank, 1)) == NULL)
       return -1;
   }
