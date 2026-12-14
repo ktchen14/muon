@@ -48,6 +48,11 @@ MuonType *coerce_node(Inductor *inductor, MuonNode *node, MuonType *type) {
   return inductor->node[*offset + node->id].target = type;
 }
 
+[[gnu::nonnull]] static inline MuonType *coerce_expr(
+    Inductor *inductor, MuonExpr *expr, MuonType *type) {
+  return coerce_node(inductor, &expr->as_node, type);
+}
+
 /// @internal Called to continue into the @a node
 static MuonNode *on_continue(Inductor *inductor, MuonNode *node, MuonNode *next)
   MUON_HINT_SUFFIX(nonnull);
@@ -118,7 +123,7 @@ MUON_HINT(nonnull) static MuonType *boolean_expr_return(
 MUON_HINT(nonnull) static MuonType *cast_expr_return(
     Inductor *inductor, MuonCastExpr *expr) {
   MuonType *sign_type = sign_result(inductor, expr->sign);
-  if (coerce_node(inductor, &expr->matter->as_node, sign_type) == NULL)
+  if (coerce_expr(inductor, expr->matter, sign_type) == NULL)
     return NULL;
   return sign_type;
 }
@@ -139,7 +144,7 @@ MUON_HINT(nonnull) static MuonType *instance_expr_return(
     return NULL;
 
   MuonType *target = &instance_type->as_type;
-  if (coerce_node(inductor, &expr->matter->as_node, target) == NULL)
+  if (coerce_expr(inductor, expr->matter, target) == NULL)
     return NULL;
 
   return &result->as_type;
@@ -176,7 +181,7 @@ MUON_HINT(nonnull) static MuonType *invoke_expr_return(
     return NULL;
 
   MuonType *target = &instance_type->as_type;
-  if (coerce_node(inductor, &expr->operator->as_node, target) == NULL)
+  if (coerce_expr(inductor, expr->operator, target) == NULL)
     return NULL;
 
   return &result->as_type;
@@ -281,7 +286,7 @@ MUON_HINT(nonnull) static MuonType *scheme_expr_return(
 
   // The body check is at the rank of the body, so leave it only afterward
   MuonType *matter = inductor->entrance->matter;
-  if (coerce_node(inductor, &node->matter->as_node, matter) == NULL)
+  if (coerce_expr(inductor, node->matter, matter) == NULL)
     return NULL;
 
   inductor->entrance = inductor->entrance->anterior;
@@ -337,9 +342,9 @@ MUON_HINT(nonnull) static MuonType *vector_expr_return(
   if ((matter_type = muon_implicit_type(engine, inductor->rank)) == NULL)
     return NULL;
 
+  MuonType *target = &matter_type->as_type;
   for (size_t i = 0; i < expr->argc; i++) {
-    MuonNode *argument = &expr->argv[i]->as_node;
-    if (coerce_node(inductor, argument, &matter_type->as_type) == NULL)
+    if (coerce_expr(inductor, expr->argv[i], target) == NULL)
       return NULL;
   }
 
@@ -522,8 +527,7 @@ MUON_HINT(nonnull) static MuonType *coercion_stmt_return(
     return NULL;
 
   // TODO: ensure that this isn't tautological
-  if (coerce_node(inductor, &stmt->expr->as_node, &lambda_type->as_type)
-      == NULL)
+  if (coerce_expr(inductor, stmt->expr, &lambda_type->as_type) == NULL)
     return NULL;
 
   MuonCoreType *source_core_type = muon_type_cast(source, source_core_type);
@@ -572,7 +576,7 @@ MUON_HINT(nonnull) static MuonType *define_stmt_return(
   MuonImplicitType *result;
   if ((result = muon_implicit_type(inductor->engine, inductor->rank)) == NULL)
     return NULL;
-  if (coerce_node(inductor, &stmt->expr->as_node, &result->as_type) == NULL)
+  if (coerce_expr(inductor, stmt->expr, &result->as_type) == NULL)
     return NULL;
   return &result->as_type;
 }
