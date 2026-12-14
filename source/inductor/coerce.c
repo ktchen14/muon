@@ -11,10 +11,8 @@
 
 /// Coerce @a source to @a target, deferring each coercion that follows from it
 static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
-  assert(source->tag != MUON_INSTANCE_TYPE);
-
-  // A bound type only ever exists inside the scheme that binds it
   assert(source->rise == 0 && target->rise == 0);
+  assert(source->tag != MUON_INSTANCE_TYPE);
 
   // A scheme type shouldn't appear as a target unless we're dealing with a
   // higher ranked type, which we don't support at the moment
@@ -42,7 +40,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return -1;
 
   if (is_implicit_type(source) && !is_implicit_type(target)) {
-    // ∀(τ) | ∃⟨τ ⇒ source⟩, restrain τ ⇒ target
+    // ∀(τ) | ∃⟨τ ⇒ source⟩, coerce τ ⇒ target
     RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       if (coerce(inductor, rule->source, target) == -1)
@@ -52,7 +50,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   if (!is_implicit_type(source) && is_implicit_type(target)) {
-    // ∀(τ) | ∃⟨target ⇒ τ⟩, restrain source ⇒ τ
+    // ∀(τ) | ∃⟨target ⇒ τ⟩, coerce source ⇒ τ
     RuleIterator it = rule_iterator(inductor, (Attitude) {target, 1});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       if (coerce(inductor, source, rule->target) == -1)
@@ -62,7 +60,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   if (is_implicit_type(source) && is_implicit_type(target)) {
-    // ∀(τ) | ∃⟨τ ⇒ source⟩ and τ isn't an implicit type, restrain τ ⇒ target
+    // ∀(τ) | ∃⟨τ ⇒ source⟩ and τ isn't an implicit type, coerce τ ⇒ target
     RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       if (is_implicit_type(rule->source))
@@ -71,7 +69,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         return -1;
     }
 
-    // ∀(τ) | ∃⟨target ⇒ τ⟩ and τ isn't an implicit type, restrain source ⇒ τ
+    // ∀(τ) | ∃⟨target ⇒ τ⟩ and τ isn't an implicit type, coerce source ⇒ τ
     it = rule_iterator(inductor, (Attitude) {target, 1});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       if (is_implicit_type(rule->target))
