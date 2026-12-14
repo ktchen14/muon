@@ -40,10 +40,25 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return -1;
 
   if (is_implicit_type(source) && !is_implicit_type(target)) {
-    // ∀(τ) | ∃⟨τ ⇒ source⟩, coerce τ ⇒ target
     RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
-      if (coerce(inductor, rule->source, target) == -1)
+      MuonType *next = rule->source;
+
+      // ∀(τ) | ∃⟨τ ⇒ source⟩, if τ is an implicit type with the same rank,
+      // create ⟨τ ⇒ target⟩ to maintain the target-side same-rank transitive
+      // closure of τ.
+      if (is_implicit_type(next) && next->rank == source->rank) {
+        if (rule_search(inductor, next, target) != NULL)
+          continue;
+
+        Rule *next_rule;
+        if ((next_rule = rule_insert(inductor, next, target)) == NULL)
+          return -1;
+        next_rule->tag = INDIRECT_RULE;
+        continue;
+      }
+
+      if (coerce(inductor, next, target) == -1)
         return -1;
     }
     return 0;
@@ -60,21 +75,28 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   if (is_implicit_type(source) && is_implicit_type(target)) {
-    // ∀(τ) | ∃⟨τ ⇒ source⟩ and τ isn't an implicit type, coerce τ ⇒ target
+    // Both are extruded to the same rank, whose closure is kept
+    assert(source->rank == target->rank);
+
+    // ∀(τ) | ∃⟨τ ⇒ source⟩ and τ isn't an implicit type of another rank,
+    // coerce τ ⇒ target
     RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
-      if (is_implicit_type(rule->source))
+      MuonType *t = rule->source;
+      if (is_implicit_type(t) && t->rank != source->rank)
         continue;
-      if (coerce(inductor, rule->source, target) == -1)
+      if (coerce(inductor, t, target) == -1)
         return -1;
     }
 
-    // ∀(τ) | ∃⟨target ⇒ τ⟩ and τ isn't an implicit type, coerce source ⇒ τ
+    // ∀(τ) | ∃⟨target ⇒ τ⟩ and τ isn't an implicit type of another rank,
+    // coerce source ⇒ τ
     it = rule_iterator(inductor, (Attitude) {target, 1});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
-      if (is_implicit_type(rule->target))
+      MuonType *t = rule->target;
+      if (is_implicit_type(t) && t->rank != target->rank)
         continue;
-      if (coerce(inductor, source, rule->target) == -1)
+      if (coerce(inductor, source, t) == -1)
         return -1;
     }
     return 0;
@@ -141,14 +163,13 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   MuonInstanceType *instance_type;
   if ((instance_type = muon_type_cast(target, instance_type)) != NULL) {
     MuonSchemeType *scheme_type;
-    if ((scheme_type = muon_type_cast(source, scheme_type)) == NULL)
-      return coerce(inductor, source, instance_type->matter);
+    if ((scheme_type = muon_type_cast(source, scheme_type)) != NULL) {
+      size_t rank = instance_type->site;
+      if ((source = scheme_instance(inductor, scheme_type, rank)) == NULL)
+        return -1;
+    }
 
-    MuonType *matter;
-    if ((matter = scheme_instance(inductor, scheme_type, instance_type->site))
-        == NULL)
-      return -1;
-    return coerce(inductor, matter, instance_type->matter);
+    return coerce(inductor, source, instance_type->matter);
   }
 
   // P <: M never holds for a scheme type P with variables
