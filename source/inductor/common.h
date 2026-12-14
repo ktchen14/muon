@@ -63,6 +63,16 @@ struct Inductor {
     MuonType *result;
   } *extrusion;
 
+  /// Each source ⇒ target still to be coerced, with the node that's its reason,
+  /// in a stack
+  // TODO: Replace this with a vector
+  size_t restraint_length;
+  struct Restraint {
+    MuonType *source;
+    MuonType *target;
+    MuonNode *reason;
+  } restraint[1024];
+
   MuonCore *datatype_core;
 
   /// The node whose constraint was restrained last, or NULL if none was: each
@@ -155,6 +165,21 @@ static inline Rule *rule_insert(
     .source = source,
     .target = target,
     .reason = inductor->reason,
+  };
+  return result;
+}
+
+/// Enqueue ⟨@a source ⇒ @a target⟩ to be coerced for the @a reason, and return
+/// it (or NULL on error)
+[[gnu::nonnull(1, 2, 3)]] static inline struct Restraint *enqueue_coerce(
+    Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason) {
+  size_t volume = sizeof(inductor->restraint) / sizeof(inductor->restraint[0]);
+  if (inductor->restraint_length >= volume)
+    return errno = ENOMEM, NULL;
+
+  struct Restraint *result = &inductor->restraint[inductor->restraint_length++];
+  *result = (struct Restraint) {
+    .source = source, .target = target, .reason = reason
   };
   return result;
 }
