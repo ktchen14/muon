@@ -162,39 +162,18 @@ SchemeEntrance *scheme_enter(
     MuonType **matter) {
   MuonEngine *engine = inductor->engine;
 
-  // The entrance's argv holds each skolem type in turn as its allocation, as a
-  // type to open the scheme with, and once it's activated. Each is a view of
-  // the same argv in this union, so no pointer is cast. In terms of ISO/IEC
-  // 9899:2018 (C17):
-  //
-  // - A structure with a flexible array member may be a member of a union
-  //   (6.7.2.1p3).
-  // - Reading a member of a union other than the one last stored reinterprets
-  //   the stored value's object representation as the member's type (6.5.2.3p3
-  //   and its footnote).
-  // - Each pointer to a structure type has the same representation, which is
-  //   meant to make them interchangeable as members of a union (6.2.5p28 and
-  //   its footnote). A pointer to a skolem type also points to its initial
-  //   member, its type (6.7.2.1p15).
-  typedef union {
+  size_t size;
+  if (rare((size = struct_size(SchemeEntrance, argv, scheme->argc)) == 0))
+    return errno = ENOMEM, NULL;
+
+  union {
     SchemeEntrance entrance;
 
     struct {
-      char _1[offsetof(SchemeEntrance, argv)];
-      struct MuonSkolemType *skolem_argv[];
-    };
-
-    struct {
-      char _2[offsetof(SchemeEntrance, argv)];
+      char _[offsetof(SchemeEntrance, argv)];
       MuonType *argv[];
     };
-  } View;
-
-  size_t size;
-  if (rare((size = struct_size(View, entrance.argv, scheme->argc)) == 0))
-    return errno = ENOMEM, NULL;
-
-  View *view;
+  } *view;
   if ((view = engine_allocate(engine, size)) == NULL)
     return NULL;
 
@@ -204,20 +183,26 @@ SchemeEntrance *scheme_enter(
     struct MuonSkolemType *argument;
     if ((argument = skolem_type_allocate(engine, name, rank)) == NULL)
       return NULL;
-    view->skolem_argv[i] = argument;
+    view->argv[i] = &argument->as_type;
   }
 
   if ((*matter = scheme_open(inductor, scheme, view->argv)) == NULL)
     return NULL;
 
   for (size_t i = 0; i < scheme->argc; i++) {
-    struct MuonSkolemType *allocation = view->skolem_argv[i];
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-qual"
+    auto object = (struct MuonSkolemType *) view->argv[i];
+#pragma GCC diagnostic pop
 
     MuonBinder binder = scheme->argv[i];
-    allocation->join = open_result(binder.join, 1);
-    allocation->meet = open_result(binder.meet, 1);
-    if ((view->entrance.argv[i] = skolem_type_activate(allocation)) == NULL)
+    object->join = open_result(binder.join, 1);
+    object->meet = open_result(binder.meet, 1);
+
+    MuonSkolemType *argument;
+    if ((argument = skolem_type_activate(object)) == NULL)
       return scheme_close(scheme), NULL;
+    view->entrance.argv[i] = argument;
   }
 
   scheme_close(scheme);
