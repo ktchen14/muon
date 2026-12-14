@@ -1,7 +1,7 @@
 #include "node.h"
 
+#include "coerce.h"
 #include "common.h"
-#include "induce.h"
 #include "scheme.h"
 
 #include "../detector/detect.h"

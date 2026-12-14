@@ -1,5 +1,5 @@
-#ifndef MU_INDUCTOR_INDUCE_I
-#define MU_INDUCTOR_INDUCE_I
+#ifndef MU_INDUCTOR_COERCE_I
+#define MU_INDUCTOR_COERCE_I
 
 #include "common.h"
 
@@ -14,4 +14,4 @@ int coerce_type(
     Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason)
   MUON_HINT_SUFFIX(nonnull(1, 2, 3));
 
-#endif /* MU_INDUCTOR_INDUCE_I */
+#endif /* MU_INDUCTOR_COERCE_I */

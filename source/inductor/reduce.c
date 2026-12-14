@@ -1,7 +1,7 @@
 #include "reduce.h"
 
+#include "coerce.h"
 #include "common.h"
-#include "induce.h"
 #include "node.h"
 
 #include <assert.h>
