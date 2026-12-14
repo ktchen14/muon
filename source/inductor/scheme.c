@@ -19,13 +19,12 @@ MuonType *scheme_open(
 
   assert(scheme->as_type.rise == 0);
 
+  Attitude attitude = {};
+  attitude = type_continue(attitude, (Attitude) {&scheme->as_type, 0});
+
   // Each type opened so far, linked through its series, with its result. As
   // opening a type doesn't depend on its charge, each is walked at charge 0.
   Attitude series = {};
-
-  // A type is opened only if it points at the scheme being opened
-  Attitude attitude = {&scheme->as_type, 0};
-  attitude = type_continue((Attitude) {}, attitude);
 
   // The rise of a type in this one that points at the scheme being opened: the
   // number of scheme types entered so far
@@ -152,14 +151,11 @@ MuonType *scheme_open(
     if (scheme_type != NULL)
       rise--;
 
-    // Its cursor is done with, so put the attitude in the series
-    Attitude returned_from = attitude;
-    attitude = type_return(attitude);
-
-    *type_series(returned_from) = (struct TypeSeries) {
+    attitude = type_return(next = attitude);
+    *type_series(next) = (struct TypeSeries) {
       .next = attitude_encode(series), .result = result
     };
-    series = returned_from;
+    series = next;
   } while (!attitude_isnull(attitude));
 
   return type_series((Attitude) {&scheme->as_type, 0})->result;
