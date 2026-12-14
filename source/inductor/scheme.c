@@ -66,44 +66,47 @@ MuonType *scheme_open(
 
       case IS_CONCRETE_TYPE(MuonCoreType *core_type) {
         MuonCore *core = core_type->core;
-        MuonType *result_argv[core_argc(core) + 1];
+
+        struct MuonCoreType *object;
+        if ((object = core_type_allocate(engine, core)) == NULL)
+          goto except;
+
         for (size_t i = 0; i < core_argc(core); i++) {
-          MuonCoreMember member = core_at(core, i);
-          result_argv[member.i] = open_result(core_type->argv[member.i], rise);
+          size_t j = core_at(core, i).i;
+          object->argv[j] = open_result(core_type->argv[j], rise);
         }
 
-        MuonCoreType *core_result;
-        if ((core_result = muon_core_type(engine, core, result_argv)) == NULL)
+        if ((core_type = core_type_activate(object)) == NULL)
           goto except;
-        result = &core_result->as_type;
+        result = &core_type->as_type;
         break;
       }
 
       case IS_CONCRETE_TYPE(MuonJoinType *join_type) {
-        MuonType *result_argv[join_type->argc + 1];
-        for (size_t i = 0; i < join_type->argc; i++) {
-          result_argv[i] = open_result(join_type->argv[i], rise);
-        }
-
-        MuonJoinType *join_result;
-        if ((join_result = muon_join_type(engine, join_type->argc, result_argv))
-            == NULL)
+        struct MuonJoinType *object;
+        if ((object = join_type_allocate(engine, join_type->argc)) == NULL)
           goto except;
-        result = &join_result->as_type;
+
+        for (size_t i = 0; i < join_type->argc; i++)
+          object->argv[i] = open_result(join_type->argv[i], rise);
+
+        if ((join_type = join_type_activate(object)) == NULL)
+          goto except;
+        result = &join_type->as_type;
         break;
       }
 
       case IS_CONCRETE_TYPE(MuonMeetType *meet_type) {
-        MuonType *result_argv[meet_type->argc + 1];
-        for (size_t i = 0; i < meet_type->argc; i++) {
-          result_argv[i] = open_result(meet_type->argv[i], rise);
-        }
-
-        MuonMeetType *meet_result;
-        if ((meet_result = muon_meet_type(engine, meet_type->argc, result_argv))
-            == NULL)
+        struct MuonMeetType *object;
+        if ((object = meet_type_allocate(engine, meet_type->argc)) == NULL)
           goto except;
-        result = &meet_result->as_type;
+
+        for (size_t i = 0; i < meet_type->argc; i++)
+          object->argv[i] = open_result(meet_type->argv[i], rise);
+
+        if ((meet_type = meet_type_activate(object)) == NULL)
+          goto except;
+        result = &meet_type->as_type;
         break;
       }
 
@@ -117,22 +120,21 @@ MuonType *scheme_open(
           break;
         }
 
-        MuonBinder result_argv[scheme_type->argc + 1];
+        struct MuonSchemeType *object;
+        if ((object = scheme_type_allocate(engine, scheme_type->argc)) == NULL)
+          goto except;
+
         for (size_t i = 0; i < scheme_type->argc; i++) {
           MuonBinder binder = scheme_type->argv[i];
-
           binder.meet = open_result(binder.meet, rise);
           binder.join = open_result(binder.join, rise);
-
-          result_argv[i] = binder;
+          object->argv[i] = binder;
         }
+        object->matter = result_matter;
 
-        MuonSchemeType *scheme_result;
-        if ((scheme_result = muon_scheme_type(
-                 engine, result_matter, scheme_type->argc, result_argv))
-            == NULL)
+        if ((scheme_type = scheme_type_activate(object)) == NULL)
           goto except;
-        result = &scheme_result->as_type;
+        result = &scheme_type->as_type;
         break;
       }
 
@@ -140,7 +142,7 @@ MuonType *scheme_open(
       case MUON_IMPLICIT_TYPE:
       case MUON_INSTANCE_TYPE:
       case MUON_SKOLEM_TYPE:
-        __builtin_unreachable();
+        unreachable();
     }
 
     // Its cursor is done with, so put the attitude in the series
