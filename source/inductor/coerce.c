@@ -6,6 +6,7 @@
 
 #include <assert.h>
 #include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -18,18 +19,11 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   // higher ranked type, which we don't support at the moment
   assert(target->tag != MUON_SCHEME_TYPE);
 
-  // Whatever moves into an implicit type or an instantiation site is extruded
-  // to its rank
-  if ((target->tag == MUON_IMPLICIT_TYPE || target->tag == MUON_INSTANCE_TYPE)
-      && source->rank > target->rank) {
-    if ((source = extrude(inductor, source, target->rank, 0)) == NULL)
-      return -1;
-  }
+  if ((source = extrude(inductor, source, intake_rank(target), 0)) == NULL)
+    return -1;
 
-  if (is_implicit_type(source) && target->rank > source->rank) {
-    if ((target = extrude(inductor, target, source->rank, 1)) == NULL)
-      return -1;
-  }
+  if ((target = extrude(inductor, target, intake_rank(source), 1)) == NULL)
+    return -1;
 
   if (source == target)
     return 0;
