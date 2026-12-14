@@ -91,7 +91,7 @@ SchemeEntrance *scheme_entrance(
 }
 
 MuonType *scheme_instance(
-    Inductor *inductor, MuonSchemeType *scheme, size_t rank, MuonNode *reason) {
+    Inductor *inductor, MuonSchemeType *scheme, size_t rank) {
   MuonEngine *engine = inductor->engine;
 
   // Each variable becomes a fresh implicit type α at the rank
@@ -110,11 +110,11 @@ MuonType *scheme_instance(
   // ∀(L <: a <: U), coerce L <: α <: U where α is the instance of a
   for (size_t i = 0; i < scheme->argc; i++) {
     MuonType *join = open_result(scheme->argv[i].join, 1);
-    if (!is_bottom_type(join) && coerce(inductor, join, argv[i], reason) == -1)
+    if (!is_bottom_type(join) && coerce(inductor, join, argv[i]) == -1)
       return scheme_close(scheme), NULL;
 
     MuonType *meet = open_result(scheme->argv[i].meet, 1);
-    if (!is_object_type(meet) && coerce(inductor, argv[i], meet, reason) == -1)
+    if (!is_object_type(meet) && coerce(inductor, argv[i], meet) == -1)
       return scheme_close(scheme), NULL;
   }
 

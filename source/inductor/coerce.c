@@ -9,14 +9,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/// Coerce @a source to @a target for the @a reason, deferring each coercion
-/// that follows from it
-static int coerce_step(
-    Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason) {
+/// Coerce @a source to @a target, deferring each coercion that follows from it
+static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   assert(source->tag != MUON_INSTANCE_TYPE);
-
-  // Each edge inserted here takes the reason
-  inductor->reason = reason;
 
   // A bound type only ever exists inside the scheme that binds it
   assert(source->rise == 0 && target->rise == 0);
@@ -50,7 +45,7 @@ static int coerce_step(
     // ∀(τ) | ∃⟨τ ⇒ source⟩, restrain τ ⇒ target
     RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
-      if (coerce(inductor, rule->source, target, reason) == -1)
+      if (coerce(inductor, rule->source, target) == -1)
         return -1;
     }
     return 0;
@@ -60,7 +55,7 @@ static int coerce_step(
     // ∀(τ) | ∃⟨target ⇒ τ⟩, restrain source ⇒ τ
     RuleIterator it = rule_iterator(inductor, (Attitude) {target, 1});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
-      if (coerce(inductor, source, rule->target, reason) == -1)
+      if (coerce(inductor, source, rule->target) == -1)
         return -1;
     }
     return 0;
@@ -72,7 +67,7 @@ static int coerce_step(
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       if (is_implicit_type(rule->source))
         continue;
-      if (coerce(inductor, rule->source, target, reason) == -1)
+      if (coerce(inductor, rule->source, target) == -1)
         return -1;
     }
 
@@ -81,7 +76,7 @@ static int coerce_step(
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       if (is_implicit_type(rule->target))
         continue;
-      if (coerce(inductor, source, rule->target, reason) == -1)
+      if (coerce(inductor, source, rule->target) == -1)
         return -1;
     }
     return 0;
@@ -100,7 +95,7 @@ static int coerce_step(
     if (target_skolem != NULL)
       next_target = target_skolem->join;
 
-    return coerce(inductor, next_source, next_target, reason);
+    return coerce(inductor, next_source, next_target);
   }
 
   // S <: ⊤ and ⊥ <: T always hold
@@ -127,7 +122,7 @@ static int coerce_step(
   if ((join_type = muon_type_cast(source, join_type)) != NULL) {
     for (size_t i = 0; i < join_type->argc; i++) {
       MuonType *argument = join_type->argv[i];
-      if (coerce(inductor, argument, target, reason) == -1)
+      if (coerce(inductor, argument, target) == -1)
         return -1;
     }
     return 0;
@@ -137,7 +132,7 @@ static int coerce_step(
   if ((meet_type = muon_type_cast(target, meet_type)) != NULL) {
     for (size_t i = 0; i < meet_type->argc; i++) {
       MuonType *argument = meet_type->argv[i];
-      if (coerce(inductor, source, argument, reason) == -1)
+      if (coerce(inductor, source, argument) == -1)
         return -1;
     }
     return 0;
@@ -149,14 +144,13 @@ static int coerce_step(
   if ((instance_type = muon_type_cast(target, instance_type)) != NULL) {
     MuonSchemeType *scheme_type;
     if ((scheme_type = muon_type_cast(source, scheme_type)) == NULL)
-      return coerce(inductor, source, instance_type->matter, reason);
+      return coerce(inductor, source, instance_type->matter);
 
     MuonType *matter;
-    if ((matter = scheme_instance(
-             inductor, scheme_type, instance_type->site, reason))
+    if ((matter = scheme_instance(inductor, scheme_type, instance_type->site))
         == NULL)
       return -1;
-    return coerce(inductor, matter, instance_type->matter, reason);
+    return coerce(inductor, matter, instance_type->matter);
   }
 
   // P <: M never holds for a scheme type P with variables
@@ -194,33 +188,35 @@ static int coerce_step(
       next_target = t;
     }
 
-    if (coerce(inductor, next_source, next_target, reason) == -1)
+    if (coerce(inductor, next_source, next_target) == -1)
       return -1;
   }
 
   return 0;
 }
 
-int coerce(
-    Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason) {
+int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
   size_t volume = sizeof(inductor->restraint) / sizeof(inductor->restraint[0]);
   if (inductor->restraint_length >= volume)
     return errno = ENOMEM, -1;
 
   inductor->restraint[inductor->restraint_length++] = (struct Restraint) {
-    .source = source, .target = target, .reason = reason
+    .source = source, .target = target, .reason = inductor->reason
   };
   return 0;
 }
 
 int coerce_type(
     Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason) {
-  if (coerce(inductor, source, target, reason) == -1)
+  inductor->reason = reason;
+
+  if (coerce(inductor, source, target) == -1)
     return -1;
 
   while (inductor->restraint_length > 0) {
     struct Restraint next = inductor->restraint[--inductor->restraint_length];
-    if (coerce_step(inductor, next.source, next.target, next.reason) == -1)
+    inductor->reason = next.reason;
+    if (coerce_step(inductor, next.source, next.target) == -1)
       return -1;
   }
   return 0;

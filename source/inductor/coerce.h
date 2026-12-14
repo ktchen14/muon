@@ -15,8 +15,8 @@
 [[gnu::nonnull(1, 2, 3)]] int coerce_type(
     Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason);
 
-/// Defer coercing @a source to @a target for the @a reason
-[[gnu::nonnull(1, 2, 3)]] int coerce(
-    Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason);
+/// Defer coercing @a source to @a target, for the inductor's reason
+[[gnu::nonnull]] int coerce(
+    Inductor *inductor, MuonType *source, MuonType *target);
 
 #endif /* MU_INDUCTOR_COERCE_I */

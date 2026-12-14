@@ -32,14 +32,14 @@ struct SchemeEntrance {
     Inductor *inductor, MuonSchemeType *scheme, size_t rank);
 
 /**
- * @brief Instantiate the @a scheme at the @a rank for the @a reason
+ * @brief Instantiate the @a scheme at the @a rank
  *
  * Each of its binders is opened with a fresh implicit type, which is coerced to
  * lie within the binder's bounds.
  *
  * @return the instance's matter on success; otherwise @c NULL
  */
-[[gnu::nonnull(1, 2)]] MuonType *scheme_instance(
-    Inductor *inductor, MuonSchemeType *scheme, size_t rank, MuonNode *reason);
+[[gnu::nonnull]] MuonType *scheme_instance(
+    Inductor *inductor, MuonSchemeType *scheme, size_t rank);
 
 #endif /* MU_INDUCTOR_SCHEME_I */
