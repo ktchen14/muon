@@ -391,18 +391,17 @@ int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
     if ((scheme_type = muon_type_cast(source, scheme_type)) == NULL)
       return coerce(inductor, source, instance_type->matter);
 
+    MuonEngine *engine = inductor->engine;
+
     // Each variable becomes a fresh implicit type α at the site
     MuonType *argv[scheme_type->argc + 1];
     for (size_t i = 0; i < scheme_type->argc; i++) {
       MuonImplicitType *argument;
-      if ((argument = muon_implicit_type(inductor->engine, instance_type->site))
-          == NULL)
+      if ((argument = muon_implicit_type(engine, instance_type->site)) == NULL)
         return -1;
       argv[i] = &argument->as_type;
     }
 
-    // Open each bound and the matter, and close the scheme, before restraining
-    // anything, as a coerce could itself open another scheme
     MuonType *matter;
     if ((matter = scheme_open(inductor, scheme_type, argv)) == NULL)
       return -1;
