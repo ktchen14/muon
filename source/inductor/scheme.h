@@ -21,30 +21,13 @@ struct SchemeEntrance {
 };
 
 /**
- * @brief Open the @a scheme with @a argv[i] for each bound type in it that
- * points at its <em>i</em>th variable
- *
- * Each type in the @a scheme that points at it is opened, and its result is
- * given by open_result() until scheme_close(). A type shared among them is
- * opened only once.
- *
- * Each of @a argv must be closed, so no index is ever shifted. Only the paths
- * to the bound types replaced are rebuilt; anything else is shared.
- *
- * Return the opened matter, or NULL on failure, with nothing to close.
- */
-[[gnu::nonnull]] MuonType *scheme_open(
-    MuonEngine *engine, MuonSchemeType *scheme, MuonType *const argv[]);
-
-/**
  * @brief Enter the @a scheme at the @a rank, with a skolem type for each of its
  * binders, and draw a rule from its opened matter to it
  *
- * Return the entrance, or NULL on failure.
+ * @return the entrance on success; otherwise @c NULL
  */
-SchemeEntrance *scheme_entrance(
-    Inductor *inductor, MuonSchemeType *scheme, size_t rank)
-  MUON_HINT_SUFFIX(nonnull);
+[[gnu::nonnull]] SchemeEntrance *scheme_entrance(
+    Inductor *inductor, MuonSchemeType *scheme, size_t rank);
 
 /**
  * @brief Instantiate the @a scheme at the @a rank, with a fresh implicit type
@@ -52,17 +35,9 @@ SchemeEntrance *scheme_entrance(
  *
  * Each implicit type is coerced to lie within its binder's bounds.
  *
- * Return the instantiated matter, or NULL on failure.
+ * @return the instance's matter on success; otherwise @c NULL
  */
-MuonType *scheme_instance(
-    Inductor *inductor, MuonSchemeType *scheme, size_t rank, MuonNode *reason)
-  MUON_HINT_SUFFIX(nonnull(1, 2));
-
-/// The result of opening @a type in scheme_open(), where a type that points at
-/// the scheme being opened has rise @a rise
-[[gnu::nonnull]] MuonType *open_result(MuonType *type, size_t rise);
-
-/// Clear the series of each type opened in scheme_open() of the @a scheme
-[[gnu::nonnull]] void scheme_close(MuonSchemeType *scheme);
+[[gnu::nonnull(1, 2)]] MuonType *scheme_instance(
+    Inductor *inductor, MuonSchemeType *scheme, size_t rank, MuonNode *reason);
 
 #endif /* MU_INDUCTOR_SCHEME_I */

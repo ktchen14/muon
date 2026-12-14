@@ -7,13 +7,28 @@
 #include <errno.h>
 #include <stddef.h>
 
-MuonType *open_result(MuonType *type, size_t rise) {
+/// The result of opening @a type in scheme_open(), where a type that points at
+/// the scheme being opened has rise @a rise
+[[gnu::nonnull]] static MuonType *open_result(MuonType *type, size_t rise) {
   if (type->rise == rise)
     return type_series((Attitude) {type, 0})->result;
   return type;
 }
 
-MuonType *scheme_open(
+/**
+ * @brief Open the @a scheme with @a argv[i] for each bound type in it that
+ * points at its <em>i</em>th variable
+ *
+ * Each type in the @a scheme that points at it is opened, and its result is
+ * given by open_result() until scheme_close(). A type shared among them is
+ * opened only once.
+ *
+ * Each of @a argv must be closed, so no index is ever shifted. Only the paths
+ * to the bound types replaced are rebuilt; anything else is shared.
+ *
+ * Return the opened matter, or NULL on failure, with nothing to close.
+ */
+[[gnu::nonnull]] static MuonType *scheme_open(
     MuonEngine *engine, MuonSchemeType *scheme, MuonType *const argv[]) {
   assert(scheme->as_type.rise == 0);
 
@@ -154,6 +169,19 @@ except:
   return NULL;
 }
 
+/// Clear the series of each type opened in scheme_open() of the @a scheme
+[[gnu::nonnull]] static void scheme_close(MuonSchemeType *scheme) {
+  // The series starts at the scheme, as it's put in last
+  Attitude series = {&scheme->as_type, 0};
+  assert(type_series(series)->result != NULL);
+
+  while (!attitude_isnull(series)) {
+    struct TypeSeries *next = type_series(series);
+    series = attitude_decode(next->next);
+    *next = (struct TypeSeries) {};
+  }
+}
+
 SchemeEntrance *scheme_entrance(
     Inductor *inductor, MuonSchemeType *scheme, size_t rank) {
   MuonEngine *engine = inductor->engine;
@@ -243,16 +271,4 @@ MuonType *scheme_instance(
 
   scheme_close(scheme);
   return matter;
-}
-
-void scheme_close(MuonSchemeType *scheme) {
-  // The series starts at the scheme, as it's put in last
-  Attitude series = {&scheme->as_type, 0};
-  assert(type_series(series)->result != NULL);
-
-  while (!attitude_isnull(series)) {
-    struct TypeSeries *next = type_series(series);
-    series = attitude_decode(next->next);
-    *next = (struct TypeSeries) {};
-  }
 }
