@@ -178,12 +178,13 @@ static inline MuonNode *node_at(MuonNode *node, size_t i) {
     case IS_CONCRETE_NODE(MuonRecordSign *record_sign)
       return i < record_sign->argc ? &record_sign->argv[i]->as_node : NULL;
 
-    case IS_CONCRETE_NODE(MuonSchemeSign *scheme_sign)
+    case IS_CONCRETE_NODE(MuonSchemeSign *scheme_sign) {
       if (i < scheme_sign->argc)
         return &scheme_sign->argv[i]->as_node;
       if (i > scheme_sign->argc)
         return NULL;
       return &scheme_sign->matter->as_node;
+    }
 
     case IS_CONCRETE_NODE(MuonVectorSign *vector_sign)
       return (MuonNode *[]) {&vector_sign->matter->as_node, NULL}[i];

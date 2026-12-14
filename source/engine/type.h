@@ -154,21 +154,21 @@ static inline Attitude type_at(Attitude origin, size_t i) {
       return (Attitude) {};
 
     case IS_CONCRETE_TYPE(MuonInstanceType *instance_type)
-      if (i == 0)
-        return (Attitude) {instance_type->matter, origin.charge};
-      return (Attitude) {};
+      return (Attitude[]) {{instance_type->matter, origin.charge}, {}}[i];
 
-    case IS_CONCRETE_TYPE(MuonJoinType *join_type)
+    case IS_CONCRETE_TYPE(MuonJoinType *join_type) {
       if (i < join_type->argc)
         return (Attitude) {join_type->argv[i], origin.charge};
       return (Attitude) {};
+    }
 
-    case IS_CONCRETE_TYPE(MuonMeetType *meet_type)
+    case IS_CONCRETE_TYPE(MuonMeetType *meet_type) {
       if (i < meet_type->argc)
         return (Attitude) {meet_type->argv[i], origin.charge};
       return (Attitude) {};
+    }
 
-    case IS_CONCRETE_TYPE(MuonSkolemType *skolem_type)
+    case IS_CONCRETE_TYPE(MuonSkolemType *skolem_type) {
       if (i == 0) {
         MuonType *next = (MuonType *[]) {
           skolem_type->meet, skolem_type->join
@@ -176,17 +176,20 @@ static inline Attitude type_at(Attitude origin, size_t i) {
         return (Attitude) {next, origin.charge};
       }
       return (Attitude) {};
+    }
 
+    // Each binder's join is at the scheme's charge and its meet at the other
     case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type)
-      if (i < scheme_type->argc) {
-        MuonType *next = (MuonType *[]) {
-          scheme_type->argv[i].meet, scheme_type->argv[i].join
-        }[origin.charge];
-        return (Attitude) {next, origin.charge};
+      if (i < 2 * scheme_type->argc) {
+        // TODO: overflow
+        MuonBinder binder = scheme_type->argv[i / 2];
+        if (i % 2 == 0)
+          return (Attitude) {binder.join, origin.charge};
+        return (Attitude) {binder.meet, !origin.charge};
       }
-      if (i == scheme_type->argc)
-        return (Attitude) {scheme_type->matter, origin.charge};
-      return (Attitude) {};
+      if (i > 2 * scheme_type->argc)
+        return (Attitude) {};
+      return (Attitude) {scheme_type->matter, origin.charge};
   }
 }
 

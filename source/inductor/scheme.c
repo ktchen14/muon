@@ -30,32 +30,16 @@ MuonType *scheme_open(
   // number of scheme types entered so far
   size_t rise = 1;
   do {
-    MuonSchemeType *scheme_type = muon_type_cast(attitude.type, scheme_type);
+    Attitude next = type_at(attitude, type_cursor(attitude)->i++);
+    next.charge = 0;
 
-    // Continue into the next type in this one that's still to be opened. A
-    // binder of a scheme type has a meet and a join, so both are opened.
-    size_t i = type_cursor(attitude)->i;
-    Attitude next = {type_at(attitude, i).type, 0};
     if (!attitude_isnull(next)) {
-      Attitude other = {};
-      if (scheme_type != NULL && i < scheme_type->argc)
-        other = (Attitude) {scheme_type->argv[i].join, 0};
-
       assert(next.type->rise <= rise);
-
-      if (next.type->rise == rise && type_series(next)->result == NULL)
-        attitude = type_continue(attitude, next);
-      else if (
-          !attitude_isnull(other) && other.type->rise == rise
-          && type_series(other)->result == NULL)
-        attitude = type_continue(attitude, other);
-      else {
-        type_cursor(attitude)->i++;
+      if (next.type->rise < rise || type_series(next)->result != NULL)
         continue;
-      }
 
-      if (muon_type_cast(attitude.type, scheme_type) != NULL)
-        rise++;
+      attitude = type_continue(attitude, next);
+      rise += next.type->tag == MUON_SCHEME_TYPE;
       continue;
     }
 
@@ -135,6 +119,8 @@ MuonType *scheme_open(
         }
         object->matter = result_matter;
 
+        rise--;
+
         if ((scheme_type = scheme_type_activate(object)) == NULL)
           goto except;
         result = &scheme_type->as_type;
@@ -147,9 +133,6 @@ MuonType *scheme_open(
       case MUON_SKOLEM_TYPE:
         unreachable();
     }
-
-    if (scheme_type != NULL)
-      rise--;
 
     attitude = type_return(next = attitude);
     *type_series(next) = (struct TypeSeries) {
@@ -166,9 +149,9 @@ except:
 
   // Clear the series of each attitude opened
   while (!attitude_isnull(series)) {
-    struct TypeSeries *entry = type_series(series);
-    series = attitude_decode(entry->next);
-    *entry = (struct TypeSeries) {};
+    struct TypeSeries *next = type_series(series);
+    series = attitude_decode(next->next);
+    *next = (struct TypeSeries) {};
   }
   return NULL;
 }
