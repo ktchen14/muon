@@ -5,6 +5,7 @@
 #include "scheme.h"
 
 #include <assert.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -233,20 +234,27 @@ static int coerce_step(
   return 0;
 }
 
+int coerce(
+    Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason) {
+  size_t volume = sizeof(inductor->restraint) / sizeof(inductor->restraint[0]);
+  if (inductor->restraint_length >= volume)
+    return errno = ENOMEM, -1;
+
+  inductor->restraint[inductor->restraint_length++] = (struct Restraint) {
+    .source = source, .target = target, .reason = reason
+  };
+  return 0;
+}
+
 int coerce_type(
     Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason) {
   if (coerce(inductor, source, target, reason) == -1)
     return -1;
 
   while (inductor->restraint_length > 0) {
-    struct Restraint restraint =
-        inductor->restraint[--inductor->restraint_length];
-    if (coerce_step(
-            inductor, restraint.source, restraint.target, restraint.reason)
-        == -1) {
-      inductor->restraint_length = 0;
+    struct Restraint next = inductor->restraint[--inductor->restraint_length];
+    if (coerce_step(inductor, next.source, next.target, next.reason) == -1)
       return -1;
-    }
   }
   return 0;
 }

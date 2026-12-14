@@ -169,18 +169,4 @@ static inline Rule *rule_insert(
   return result;
 }
 
-/// Defer ⟨@a source ⇒ @a target⟩ to be coerced for the @a reason, and return 0
-/// (or -1 on error)
-[[gnu::nonnull(1, 2, 3)]] static inline int coerce(
-    Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason) {
-  size_t volume = sizeof(inductor->restraint) / sizeof(inductor->restraint[0]);
-  if (inductor->restraint_length >= volume)
-    return errno = ENOMEM, -1;
-
-  inductor->restraint[inductor->restraint_length++] = (struct Restraint) {
-    .source = source, .target = target, .reason = reason
-  };
-  return 0;
-}
-
 #endif /* MUON_INDUCTOR_COMMON_I */
