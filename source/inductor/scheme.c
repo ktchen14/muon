@@ -13,9 +13,7 @@ MuonType *open_result(MuonType *type, size_t rise) {
 }
 
 MuonType *scheme_open(
-    Inductor *inductor, MuonSchemeType *scheme, MuonType *const argv[]) {
-  MuonEngine *engine = inductor->engine;
-
+    MuonEngine *engine, MuonSchemeType *scheme, MuonType *const argv[]) {
   assert(scheme->as_type.rise == 0);
 
   Attitude attitude = {};
@@ -156,12 +154,10 @@ except:
 }
 
 SchemeEntrance *scheme_enter(
-    Inductor *inductor,
+    MuonEngine *engine,
     MuonSchemeType *scheme,
     size_t rank,
     MuonType **matter) {
-  MuonEngine *engine = inductor->engine;
-
   size_t size;
   if (rare((size = struct_size(SchemeEntrance, argv, scheme->argc)) == 0))
     return errno = ENOMEM, NULL;
@@ -186,7 +182,7 @@ SchemeEntrance *scheme_enter(
     view->argv[i] = &argument->as_type;
   }
 
-  if ((*matter = scheme_open(inductor, scheme, view->argv)) == NULL)
+  if ((*matter = scheme_open(engine, scheme, view->argv)) == NULL)
     return NULL;
 
   for (size_t i = 0; i < scheme->argc; i++) {

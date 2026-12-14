@@ -403,7 +403,7 @@ int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
     }
 
     MuonType *matter;
-    if ((matter = scheme_open(inductor, scheme_type, argv)) == NULL)
+    if ((matter = scheme_open(inductor->engine, scheme_type, argv)) == NULL)
       return -1;
 
     MuonBinder binderv[scheme_type->argc + 1];
