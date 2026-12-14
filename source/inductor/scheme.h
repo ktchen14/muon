@@ -33,6 +33,18 @@ struct SchemeEntrance {
 [[gnu::nonnull]] MuonType *scheme_open(
     Inductor *inductor, MuonSchemeType *scheme, MuonType *const argv[]);
 
+/**
+ * @brief Enter the @a scheme at the @a rank, with a skolem type for each of its
+ * binders
+ *
+ * Set @a matter to the matter of the @a scheme, opened with those skolem types.
+ *
+ * Return the entrance, or NULL on failure.
+ */
+SchemeEntrance *scheme_enter(
+    Inductor *inductor, MuonSchemeType *scheme, size_t rank, MuonType **matter)
+  MUON_HINT_SUFFIX(nonnull);
+
 /// The result of opening @a type in scheme_open(), where a type that points at
 /// the scheme being opened has rise @a rise
 [[gnu::nonnull]] MuonType *open_result(MuonType *type, size_t rise);

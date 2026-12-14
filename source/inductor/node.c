@@ -243,8 +243,6 @@ MUON_HINT(nonnull) static MuonType *record_expr_return(
 
 MUON_HINT(nonnull) static const void *scheme_expr_next(
     Inductor *inductor, MuonSchemeExpr *node, MuonNode *next) {
-  MuonEngine *engine = inductor->engine;
-
   // Only open the body once the sign is built
   if (next->tag == MUON_SCHEME_SIGN_NODE)
     return node;
@@ -257,21 +255,13 @@ MUON_HINT(nonnull) static const void *scheme_expr_next(
   // Enter the scope of the body
   inductor->rank++;
 
-  // Allocate a skolem type ρ for each variable first, so a bound can mention
-  // any of them
-  struct MuonSkolemType *allocation[scheme_type->argc + 1];
-  MuonType *argv[scheme_type->argc + 1];
-  for (size_t i = 0; i < scheme_type->argc; i++) {
-    MuonName *name = scheme_type->argv[i].name;
-    if ((allocation[i] = skolem_type_allocate(engine, name, inductor->rank))
-        == NULL)
-      return NULL;
-    argv[i] = &allocation[i]->as_type;
-  }
-
+  SchemeEntrance *entrance;
   MuonType *matter;
-  if ((matter = scheme_open(inductor, scheme_type, argv)) == NULL)
+  if ((entrance = scheme_enter(inductor, scheme_type, inductor->rank, &matter))
+      == NULL)
     return NULL;
+  entrance->anterior = inductor->entrance;
+  inductor->entrance = entrance;
 
   // TODO: This is a hack. The opened matter is needed only once the body is
   // inferred, in scheme_expr_return(), to restrain the body to it. Rather than
@@ -285,26 +275,13 @@ MUON_HINT(nonnull) static const void *scheme_expr_next(
   assert(*body_offset + body->id < body_offset[1]);
   inductor->node[*body_offset + body->id].target = matter;
 
-  for (size_t i = 0; i < scheme_type->argc; i++) {
-    MuonBinder binder = scheme_type->argv[i];
-
-    allocation[i]->join = open_result(binder.join, 1);
-    allocation[i]->meet = open_result(binder.meet, 1);
-  }
-
-  scheme_close(scheme_type);
-
-  for (size_t i = 0; i < scheme_type->argc; i++) {
-    if (skolem_type_activate(allocation[i]) == NULL)
-      return NULL;
-  }
-
   // The body names each variable as its ρ
   const size_t *offset = &inductor->node_offset[MUON_SCHEME_MEMBER_NODE];
   for (size_t i = 0; i < scheme_type->argc; i++) {
     MuonSchemeMember *member = node->sign->argv[i];
     assert(*offset + member->as_node.id < offset[1]);
-    inductor->node[*offset + member->as_node.id].source = argv[i];
+    inductor->node[*offset + member->as_node.id].source =
+        &entrance->argv[i]->as_type;
   }
 
   return node;
@@ -323,6 +300,7 @@ MUON_HINT(nonnull) static MuonType *scheme_expr_return(
   if (node_restrain(inductor, &node->matter->as_node, scheme_matter) == NULL)
     return NULL;
 
+  inductor->entrance = inductor->entrance->anterior;
   inductor->rank--;
   return sign_type;
 }

@@ -92,6 +92,10 @@ struct Inductor {
    * a common ancestor.
    */
   size_t rank;
+
+  /// The entrance of the innermost scheme whose body is open, or NULL if none
+  /// is
+  struct SchemeEntrance *entrance;
 };
 
 typedef struct {
