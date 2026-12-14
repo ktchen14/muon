@@ -681,5 +681,5 @@ static MuonType *on_return(Inductor *inductor, MuonNode *node) {
     MUON_EACH_NODE_STEM(MUON_EMIT)
 #undef MUON_EMIT
   }
-  __builtin_unreachable();
+  unreachable();
 }
