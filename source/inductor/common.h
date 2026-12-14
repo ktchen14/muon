@@ -34,6 +34,8 @@ typedef struct {
   RuleTag tag;
 
   MuonNode *reason; // optional
+
+  MuonType *center; // INDIRECT_RULE
 } Rule;
 
 struct Inductor {

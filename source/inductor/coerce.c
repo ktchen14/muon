@@ -36,7 +36,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return 0;
 
   // Make ⟨source ⇒ target⟩ first, so a cycle back to it stops here
-  if (rule_insert(inductor, source, target) == NULL)
+  Rule *rule;
+  if ((rule = rule_insert(inductor, source, target)) == NULL)
     return -1;
 
   if (is_implicit_type(source) && !is_implicit_type(target)) {
@@ -55,6 +56,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         if ((next_rule = rule_insert(inductor, next, target)) == NULL)
           return -1;
         next_rule->tag = INDIRECT_RULE;
+        next_rule->center = source;
         continue;
       }
 
@@ -102,23 +104,22 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return 0;
   }
 
-  // A skolem type is read as its bounds, ub(ρ) on the left and lb(ρ) on the
-  // right, except against itself
-  MuonSkolemType *source_skolem = muon_type_cast(source, source_skolem);
-  MuonSkolemType *target_skolem = muon_type_cast(target, target_skolem);
-  if (source_skolem != NULL || target_skolem != NULL) {
-    MuonType *next_source = source;
-    if (source_skolem != NULL)
-      next_source = source_skolem->meet;
-
-    MuonType *next_target = target;
-    if (target_skolem != NULL)
-      next_target = target_skolem->join;
-
-    return coerce(inductor, next_source, next_target);
+  // ρ ⇒ target when ρ ⇒ meet(ρ) ⇒ target
+  MuonSkolemType *skolem_type;
+  if ((skolem_type = muon_type_cast(source, skolem_type)) != NULL) {
+    rule->tag = INDIRECT_RULE;
+    rule->center = skolem_type->meet;
+    return coerce(inductor, skolem_type->meet, target);
   }
 
-  // S <: ⊤ and ⊥ <: T always hold
+  // source ⇒ ρ when source ⇒ join(ρ) ⇒ ρ
+  if ((skolem_type = muon_type_cast(target, skolem_type)) != NULL) {
+    rule->tag = INDIRECT_RULE;
+    rule->center = skolem_type->join;
+    return coerce(inductor, source, skolem_type->join);
+  }
+
+  // source <: ⊤ and ⊥ <: target always hold
   if (is_object_type(target) || is_bottom_type(source))
     return 0;
 
