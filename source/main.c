@@ -20,7 +20,9 @@
 static MuonType *node_type(MuonNode *node, const void *data) {
   const MuonInductor *inductor = data;
 
-  return node_source_type(inductor, node);
+  MuonType *type = node_source_type(inductor, node);
+  MuonType *solution = type_solution(inductor, type);
+  return solution != NULL ? solution : type;
 }
 
 int main(int argc, char *argv[/* argc */]) {
@@ -71,6 +73,9 @@ int main(int argc, char *argv[/* argc */]) {
     assert(0);
 
   if (induce_script(&inductor, script) == NULL)
+    assert(0);
+
+  if (reduce_node(&inductor, &script->as_node) == NULL)
     assert(0);
 
   muon_debug_colorize = 1;

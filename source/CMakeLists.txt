@@ -16,12 +16,12 @@ target_sources(muon PRIVATE
   inductor/adjust.c
   inductor/coerce.c
   inductor/node.c
+  inductor/reduce.c
   inductor/scheme.c
 
   detector/detect.c
 
   # reductor/coercion.c
-  # reductor/reduce.c
 
   # runner.c
   standard.c standard.h

@@ -1,12 +1,11 @@
 #include "reduce.h"
 
-#include "coerce.h"
+#include "assess.h"
 #include "common.h"
 #include "node.h"
 
 #include <assert.h>
 #include <errno.h>
-#include <stdckdint.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,16 +17,16 @@
   return inductor->solution[type->id] = solution;
 }
 
-[[gnu::nonnull]] static Semisolution *assign_semisolution(
-    Inductor *inductor, Attitude attitude, Semisolution *semisolution) {
+[[gnu::nonnull]] static MuonType *assign_semisolution(
+    Inductor *inductor, Attitude attitude, MuonType *semisolution) {
   assert(attitude.type != NULL && is_implicit_type(attitude.type));
   assert(attitude.type->id < inductor->type_length);
-  assert(semisolution->type != NULL);
+  assert(semisolution->explicit);
   size_t i = attitude.type->id * 2 + attitude.charge;
   return inductor->semisolution[i] = semisolution;
 }
 
-static Semisolution *type_semisolution(
+static MuonType *type_semisolution(
     const Inductor *inductor, Attitude attitude) {
   assert(attitude.type != NULL && is_implicit_type(attitude.type));
   assert(attitude.type->id < inductor->type_length);
@@ -39,25 +38,67 @@ static Semisolution *type_semisolution(
 /// attitude-specific solutions.  Kept as a separate function so that the
 /// resolution strategy can be enhanced later.
 static MuonType *implicit_solution(
-    Inductor *inductor, Semisolution *semisolution[static 2]) {
+    Inductor *inductor, MuonType *semisolution[static 2]) {
   assert(semisolution[0] != NULL && semisolution[1] != NULL);
 
-  if (is_bottom_type(semisolution[0]->type))
-    return semisolution[0]->type;
+  if (is_bottom_type(semisolution[0]))
+    return semisolution[0];
 
-  // if (is_object_type(semisolution[1]->type))
-  //   return semisolution[1]->type;
+  // if (is_object_type(semisolution[1]))
+  //   return semisolution[1];
 
-  if (semisolution[0]->type->tag != MUON_JOIN_TYPE)
-    return semisolution[0]->type;
+  if (semisolution[0]->tag != MUON_JOIN_TYPE)
+    return semisolution[0];
 
-  // if (semisolution[1]->type->tag != MUON_MEET_TYPE)
-  //   return semisolution[1]->type;
+  // if (semisolution[1]->tag != MUON_MEET_TYPE)
+  //   return semisolution[1];
 
-  return semisolution[0]->type;
+  return semisolution[0];
 }
 
-int type_cmp(const void *a, const void *b) {
+/// Return whether the @a rule bounds the implicit type of the @a attitude, at
+/// its charge, with a type that its semisolution there is made from
+[[gnu::nonnull, gnu::pure]] static _Bool is_bound_rule(
+    const Rule *rule, Attitude attitude) {
+  assert(is_implicit_type(attitude.type));
+
+  if (rule->vertex[!attitude.charge] != attitude.type)
+    return 0;
+
+  // It's implied by a path through its center, so the bound comes from there
+  if (rule->tag == INDIRECT_RULE)
+    return 0;
+
+  MuonType *bound = rule->vertex[attitude.charge];
+
+  // An edge to an implicit type of another rank links a copy to its root, and
+  // each bound that moves across it is adjusted and drawn directly
+  if (is_implicit_type(bound) && bound->rank != attitude.type->rank)
+    return 0;
+
+  // An edge to a scheme type generalizes its matter
+  if (attitude.charge && bound->tag == MUON_SCHEME_TYPE)
+    return 0;
+
+  return 1;
+}
+
+/// Return the next type that the solution of the @a origin, at its charge, is
+/// made from, or a null attitude if there's none
+static Attitude solution_next(const Inductor *inductor, Attitude origin) {
+  if (!is_implicit_type(origin.type))
+    return type_at(origin, type_cursor(origin)->i++);
+
+  for (size_t i; (i = type_cursor(origin)->i++) < inductor->rule_length;) {
+    const Rule *rule = &inductor->edge[i];
+    if (is_bound_rule(rule, origin))
+      return (Attitude) {rule->vertex[origin.charge], origin.charge};
+  }
+
+  return (Attitude) {};
+}
+
+static int type_cmp(const void *a, const void *b) {
   MuonType *ra = *(MuonType *const *) a;
   MuonType *rb = *(MuonType *const *) b;
 
@@ -68,8 +109,17 @@ int type_cmp(const void *a, const void *b) {
   return 0;
 }
 
-static Vector(MuonType *)
-    simplify(Inductor *inductor, Vector(MuonType *) vector) {
+/// Return whether @a type adds nothing to a bound, at the @a charge, that has
+/// @a other in it
+[[gnu::nonnull, gnu::pure]] static _Bool is_redundant(
+    MuonType *type, MuonType *other, _Bool charge) {
+  // assess() can't compare a scheme type
+  if (type->tag == MUON_SCHEME_TYPE || other->tag == MUON_SCHEME_TYPE)
+    return type == other;
+  return charge ? assess(other, type) : assess(type, other);
+}
+
+static Vector(MuonType *) simplify(Vector(MuonType *) vector, _Bool charge) {
   if (vector_length(vector) < 2)
     return vector;
 
@@ -83,7 +133,7 @@ static Vector(MuonType *)
   vector_length(vector) = ++j;
 
   // Next, expand each join type (if charge = 0) or meet type (if charge = 1)
-  // and remove each expanded type that's coercible to a type expanded from a
+  // and remove each expanded type that's redundant with a type expanded from a
   // separate origin type. We assume that ∀(α, β) ∈ Join(α, β, ...), as well as
   // ∀(α, β) ∈ Meet(α, β, ...), α isn't coercible to β and vice versa.
   //
@@ -93,8 +143,8 @@ static Vector(MuonType *)
   // 2. [origin, over) - types expanded from an earlier origin type
   // 3. [next, length) - types expanded from the current origin type
   //
-  // Normally, over = next. However, if a type in (2) is coercible to a type in
-  // (3), then (2) will shrink, so over and next will diverge.
+  // Normally, over = next. However, if a type in (2) is redundant with a type
+  // in (3), then (2) will shrink, so over and next will diverge.
   //
   // For consistency, i, j, and k will refer to indices into (1), (2), and (3)
   // respectively.
@@ -110,33 +160,38 @@ static Vector(MuonType *)
       return NULL;
 
     for (size_t k = next; k < vector_length(vector);) {
+      size_t argc;
+      MuonType *const *argv;
+
       MuonJoinType *join_type;
-      if ((join_type = muon_type_cast(vector[k], join_type)) == NULL) {
+      MuonMeetType *meet_type;
+      if (!charge && (join_type = muon_type_cast(vector[k], join_type))) {
+        argc = join_type->argc;
+        argv = join_type->argv;
+      } else if (charge && (meet_type = muon_type_cast(vector[k], meet_type))) {
+        argc = meet_type->argc;
+        argv = meet_type->argv;
+      } else {
         k++;
         continue;
       }
 
-      if (join_type->argc == 0) {
+      if (argc == 0) {
         vector[k] = vector[--vector_length(vector)];
         continue;
       }
 
-      vector[k] = join_type->argv[0];
-      MuonType *const *argv = &join_type->argv[1];
-      size_t argc = join_type->argc - 1;
-      if ((vector = vector_extend(vector, argv, argc)) == NULL)
+      vector[k] = argv[0];
+      if ((vector = vector_extend(vector, &argv[1], argc - 1)) == NULL)
         return NULL;
     }
 
     size_t over = next;
 
-    // Remove each type in (3) that's coercible to a type in (2)
+    // Remove each type in (3) that's redundant with a type in (2)
     for (size_t j = origin; j < over; j++) {
       for (size_t k = next; k < vector_length(vector);) {
-        Rule *rule;
-        if ((rule = type_assess(inductor, vector[k], vector[j])) == NULL)
-          return NULL;
-        if (rule->tag == REJECTED_RULE) {
+        if (!is_redundant(vector[k], vector[j], charge)) {
           k++;
           continue;
         }
@@ -144,13 +199,10 @@ static Vector(MuonType *)
       }
     }
 
-    // Remove each type in (2) that's coercible to a type in (3)
+    // Remove each type in (2) that's redundant with a type in (3)
     for (size_t k = next; k < vector_length(vector); k++) {
       for (size_t j = origin; j < over;) {
-        Rule *rule;
-        if ((rule = type_assess(inductor, vector[j], vector[k])) == NULL)
-          return NULL;
-        if (rule->tag == REJECTED_RULE) {
+        if (!is_redundant(vector[j], vector[k], charge)) {
           j++;
           continue;
         }
@@ -168,58 +220,38 @@ static Vector(MuonType *)
     vector_length(vector) -= interval;
   }
 
-  // Remove (1) and return if the result is ⊥ or ⊤
+  // Remove (1)
   size_t length = vector_length(vector) - origin;
   memmove(vector, vector + origin, sizeof(MuonType *) * length);
   vector_length(vector) = length;
   return vector;
 }
 
-/// Reduce an implicit type to a semisolution
-static Semisolution *reduce_implicit_type(
-    Inductor *inductor, Attitude attitude) {
+/// Reduce the implicit type of the @a attitude to its semisolution at the
+/// attitude's charge
+static MuonType *reduce_implicit_type(Inductor *inductor, Attitude attitude) {
   assert(is_implicit_type(attitude.type));
+  MuonEngine *engine = inductor->engine;
 
-  Semisolution *solution;
-  if ((solution = type_semisolution(inductor, attitude)) != NULL)
-    return solution;
+  MuonType *result;
+  if ((result = type_semisolution(inductor, attitude)) != NULL)
+    return result;
 
   vector_length(inductor->vector) = 0;
 
-  size_t instance_argc = 0;
-
-  RuleIterator it = rule_iterator(inductor, attitude);
-  for (const Rule *edge; (edge = rule_next(&it)) != NULL;) {
-    if (edge->tag == INDIRECT_RULE)
+  for (size_t i = 0; i < inductor->rule_length; i++) {
+    const Rule *rule = &inductor->edge[i];
+    if (!is_bound_rule(rule, attitude))
       continue;
 
-    if (edge->instance != NULL) {
-      instance_argc++;
-      continue;
-    }
+    Attitude next = {rule->vertex[attitude.charge], attitude.charge};
 
-    Attitude next = {edge->vertex[attitude.charge], attitude.charge};
+    // An implicit bound brings its semisolution at the same charge
+    MuonType *type = is_implicit_type(next.type)
+        ? type_semisolution(inductor, next)
+        : type_solution(inductor, next.type);
+    assert(type != NULL);
 
-    // An instantiation site isn't a type
-    if (next.type->tag == MUON_INSTANCE_TYPE)
-      continue;
-
-    // An implicit neighbor's solution is read only at the same rank: an edge
-    // between implicit types of different ranks links a copy to its root
-    if (is_implicit_type(next.type)
-        && next.type->newrank != attitude.type->newrank)
-      continue;
-
-    Semisolution *semisolution = &(Semisolution) {};
-    MuonType *solution;
-    if ((solution = type_solution(inductor, next.type)) != NULL) {
-      *semisolution = (Semisolution) {.type = solution};
-    } else {
-      semisolution = type_semisolution(inductor, next);
-      assert(semisolution != NULL);
-    }
-
-    MuonType *type = semisolution->type;
     Vector(MuonType *) vector;
     if ((vector = vector_append(inductor->vector, &type)) == NULL)
       return NULL;
@@ -227,65 +259,49 @@ static Semisolution *reduce_implicit_type(
   }
 
   Vector(MuonType *) vector;
-  if ((vector = simplify(inductor, inductor->vector)) == NULL)
+  if ((vector = simplify(inductor->vector, attitude.charge)) == NULL)
     return NULL;
   inductor->vector = vector;
 
-  // Phase 3 — produce the join result (the attitude-specific solution).
-  MuonType *join;
-
+  // A join of each lower bound, or a meet of each upper bound
   size_t length = vector_length(inductor->vector);
-  if (length == 0) {
-    join = &as_engine(inductor->engine)->bottom_type->as_type;
+  MuonType *const *argv = inductor->vector;
+  if (length == 0 && !attitude.charge) {
+    result = &as_engine(engine)->bottom_type->as_type;
+  } else if (length == 0 && attitude.charge) {
+    result = &as_engine(engine)->object_type->as_type;
   } else if (length == 1) {
-    join = inductor->vector[0];
-  } else {
-    MuonType *const *argv = inductor->vector;
+    result = argv[0];
+  } else if (!attitude.charge) {
     MuonJoinType *join_type;
-    if ((join_type = muon_join_type(inductor->engine, length, argv)) == NULL)
+    if ((join_type = muon_join_type(engine, length, argv)) == NULL)
       return NULL;
-    join = &join_type->as_type;
-
-    // ∀(τ, ...) in J = Join(τ, ...), create ⟨τ ⇒ J⟩
-    for (size_t i = 0; i < join_type->argc; i++) {
-      MuonType *argument = join_type->argv[i];
-
-      Rule *rule;
-      if ((rule = rule_search(inductor, argument, join)) != NULL)
-        continue;
-
-      if ((rule = edge_define(inductor, argument, join)) == NULL)
-        return NULL;
-      rule->tag = JOIN_RULE;
-      rule->i = i;
-    }
+    result = &join_type->as_type;
+  } else {
+    MuonMeetType *meet_type;
+    if ((meet_type = muon_meet_type(engine, length, argv)) == NULL)
+      return NULL;
+    result = &meet_type->as_type;
   }
 
-  size_t size = instance_argc;
-  if (struct_size_overflow(Semisolution, argv, &size))
-    return errno = ENOMEM, NULL;
-  if ((solution = malloc(size)) == NULL)
-    abort();
-  *solution = (Semisolution) {.type = join, .argc = 0};
-
-  return assign_semisolution(inductor, attitude, solution);
+  return assign_semisolution(inductor, attitude, result);
 }
 
 /// Reduce a type to its solution.
 ///
 /// Performs an iterative depth-first traversal of the type tree using
-/// type_next / type_continue / type_return.  On return from each type:
+/// solution_next / type_continue / type_return.  On return from each type:
 ///
-///   - Implicit types: compute the attitude-specific solution for the
-///     current charge direction via reduce_implicit_attitude.
+///   - Implicit types: compute the semisolution for the current charge via
+///     reduce_implicit_type.
 ///
-///   - Nonimplicit types: resolve structural implicit children that now
-///     have both attitude solutions, then reconstruct the type.
+///   - Nonimplicit types: reconstruct the type from the solution of each type
+///     in it.
 ///
-/// When returning from a variable child to a nonvariable parent, if the
-/// variable child does not yet have an AttitudeSolution at the inverted
-/// charge, re-enter the variable at the inverted charge.  When it does,
-/// resolve the variable's overall solution immediately.
+/// When returning from an implicit child to a nonimplicit parent, if the
+/// implicit child does not yet have a semisolution at the inverted charge,
+/// re-enter the child at the inverted charge.  When it does, resolve the
+/// child's overall solution immediately.
 MuonType *reduce_type(Inductor *inductor, MuonType *type) {
   MuonType *solution;
   if ((solution = type_solution(inductor, type)) != NULL)
@@ -296,14 +312,23 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
   Attitude cursor = {type, 0};
   do {
     Attitude next;
-    while (!attitude_isnull(next = type_next(inductor, cursor))) {
+    while (!attitude_isnull(next = solution_next(inductor, cursor))) {
+      if (type_solution(inductor, next.type) != NULL)
+        continue;
+
+      // An implicit type that's solved at this charge is needed again only for
+      // its overall solution, which a nonimplicit type is made from
+      if (is_implicit_type(next.type)
+          && type_semisolution(inductor, next) != NULL) {
+        if (is_implicit_type(cursor.type))
+          continue;
+        next = attitude_invert(next);
+      }
+
       struct TypeCursor *next_cursor = type_cursor(next);
       if (!attitude_isnull(attitude_decode(next_cursor->anterior)))
         continue;
       if (next_cursor->i != 0)
-        continue;
-
-      if (type_solution(inductor, next.type) != NULL)
         continue;
 
       cursor = type_continue(cursor, next);
@@ -320,22 +345,15 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
         if ((allocation = core_type_allocate(engine, core)) == NULL)
           return NULL;
         for (size_t i = 0; i < core_argc(core); i++) {
-          MuonType *argument = core_type->argv[core_at(core, i).i];
-          argument = type_solution(inductor, argument);
+          size_t j = core_at(core, i).i;
+          MuonType *argument = type_solution(inductor, core_type->argv[j]);
           assert(argument != NULL);
-          allocation->argv[i] = argument;
+          allocation->argv[j] = argument;
         }
         MuonCoreType *result;
         if ((result = core_type_activate(allocation)) == NULL)
           return NULL;
         assign_solution(inductor, cursor.type, &result->as_type);
-
-        if (cursor.type != &result->as_type) {
-          Rule *rule;
-          if ((rule = edge_define(inductor, cursor.type, &result->as_type))
-              == NULL)
-            return NULL;
-        }
         break;
       }
 
@@ -374,37 +392,56 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
       }
 
       case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type) {
-        // TODO: Scheme types may need special handling in the future.
-        MuonType *matter = scheme_type->matter;
-        matter = type_solution(inductor, matter);
+        struct MuonSchemeType *allocation;
+        if ((allocation = scheme_type_allocate(engine, scheme_type->argc))
+            == NULL)
+          return NULL;
+        for (size_t i = 0; i < scheme_type->argc; i++) {
+          MuonBinder argument = scheme_type->argv[i];
+          argument.join = type_solution(inductor, argument.join);
+          argument.meet = type_solution(inductor, argument.meet);
+          assert(argument.join != NULL && argument.meet != NULL);
+          allocation->argv[i] = argument;
+        }
+        allocation->matter = type_solution(inductor, scheme_type->matter);
+        assert(allocation->matter != NULL);
+        MuonSchemeType *result;
+        if ((result = scheme_type_activate(allocation)) == NULL)
+          return NULL;
+        assign_solution(inductor, cursor.type, &result->as_type);
+        break;
+      }
+
+      // TODO: This forgets that a scheme can be instantiated into the matter
+      case IS_CONCRETE_TYPE(MuonInstanceType *instance_type) {
+        MuonType *matter = type_solution(inductor, instance_type->matter);
         assert(matter != NULL);
         assign_solution(inductor, cursor.type, matter);
         break;
       }
 
-      case MUON_IMPLICIT_TYPE:
-        Semisolution *solution[2] = {};
-        _Bool charge = cursor.charge;
+      case MUON_IMPLICIT_TYPE: {
+        MuonType *semisolution[2] = {};
 
-        if ((solution[cursor.charge] = reduce_implicit_type(inductor, cursor))
+        if ((semisolution[cursor.charge] =
+                 reduce_implicit_type(inductor, cursor))
             == NULL)
           return NULL;
 
         Attitude invert = attitude_invert(cursor);
-        if ((solution[invert.charge] = type_semisolution(inductor, invert))
+        if ((semisolution[invert.charge] = type_semisolution(inductor, invert))
             == NULL)
           break;
 
-        MuonType *result;
-        if ((result = implicit_solution(inductor, solution)) == NULL)
-          return NULL;
-
-        assign_solution(inductor, cursor.type, result);
+        assign_solution(
+            inductor, cursor.type, implicit_solution(inductor, semisolution));
         break;
+      }
 
-      case MUON_VARIABLE_TYPE:
-        assert(cursor.type->explicit);
-        assign_solution(inductor, cursor.type, cursor.type);
+      // Each is explicit, so it's its own solution and is never walked
+      case MUON_BOUND_TYPE:
+      case MUON_SKOLEM_TYPE:
+        unreachable();
     }
 
     cursor = type_return(next = cursor);
@@ -430,6 +467,35 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
 }
 
 MuonType *reduce_node(Inductor *inductor, MuonNode *root) {
+  // Make room to solve each type there is
+  size_t length = as_engine(inductor->engine)->type_number;
+  if (inductor->type_length < length) {
+    size_t size;
+    if (rare(__builtin_mul_overflow(length, sizeof(MuonType *[2]), &size)))
+      return errno = ENOMEM, NULL;
+
+    MuonType **solution;
+    if ((solution = realloc(inductor->solution, size / 2)) == NULL)
+      return NULL;
+    inductor->solution = solution;
+
+    MuonType **semisolution;
+    if ((semisolution = realloc(inductor->semisolution, size)) == NULL)
+      return NULL;
+    inductor->semisolution = semisolution;
+
+    for (size_t i = inductor->type_length; i < length; i++)
+      solution[i] = NULL;
+    for (size_t i = inductor->type_length * 2; i < length * 2; i++)
+      semisolution[i] = NULL;
+    inductor->type_length = length;
+  }
+
+  if (inductor->vector == NULL) {
+    if ((inductor->vector = vector_allocate(MuonType *, 16)) == NULL)
+      return NULL;
+  }
+
   MuonNode *node = root;
   do {
     MuonNode *next;
@@ -447,7 +513,7 @@ MuonType *reduce_node(Inductor *inductor, MuonNode *root) {
       goto except;
   } while ((node = node_return(node)) != NULL);
 
-  return node_source_type(inductor, root);
+  return type_solution(inductor, node_source_type(inductor, root));
 
 except:
   while ((node = node_return(node)) != NULL) {}

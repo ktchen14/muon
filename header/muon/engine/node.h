@@ -646,6 +646,10 @@ struct MuonNodeDebugArgs {
   MuonType *(*type)(MuonNode *node, const void *data);
 
   const void *type_data;
+
+  /// The innermost scheme that encloses the type of the node, used to name
+  /// its bound types, or NULL if none does
+  const struct MuonTypeDebugScheme *scheme;
 };
 
 /// Emit debugging information on the abstract @a node to the debug stream
