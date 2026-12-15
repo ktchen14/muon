@@ -7,7 +7,7 @@
 Test test_roster[4096];
 size_t test_length;
 
-TEST(should_fail) {
+TEST("should fail") {
   assert(0);
 }
 
