@@ -31,11 +31,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if (rule_search(inductor, source, target) != NULL)
     return 0;
 
-  // Make ⟨source ⇒ target⟩ first, so a cycle back to it stops here
-  // Rule *rule;
-  // if ((rule = rule_insert(inductor, source, target)) == NULL)
-  //   return -1;
-
   if (is_implicit_type(source) && !is_implicit_type(target)) {
     if ((rule_insert(inductor, source, target)) == NULL)
       return -1;
@@ -51,7 +46,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         if (rule_search(inductor, next, target) != NULL)
           continue;
 
-        // Then create ⟨τ ⇒ target⟩ through source
+        // Then just create ⟨τ ⇒ target⟩
         if (indirect_rule(inductor, next, target, source) == NULL)
           return -1;
       }
@@ -82,7 +77,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
           return -1;
       }
 
-      // Otherwise we must coerce source ⇒ τ
       if (coerce(inductor, source, next) == -1)
         return -1;
     }
@@ -96,13 +90,13 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if ((rule_insert(inductor, source, target)) == NULL)
       return -1;
 
-    RuleIterator it;
-    const Rule *rule;
+    RuleIterator it, jt;
+    const Rule *a_rule, *b_rule;
 
     // Handle each a | ∃⟨a ⇒ source⟩
     it = rule_iterator(inductor, (Attitude) {source, 0});
-    while ((rule = rule_next(&it)) != NULL) {
-      MuonType *a = rule->source;
+    while ((a_rule = rule_next(&it)) != NULL) {
+      MuonType *a = a_rule->source;
 
       if (a == target)
         continue;
@@ -119,9 +113,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     }
 
     // Handle each b | ∃⟨target ⇒ b⟩
-    it = rule_iterator(inductor, (Attitude) {target, 1});
-    while ((rule = rule_next(&it)) != NULL) {
-      MuonType *b = rule->target;
+    jt = rule_iterator(inductor, (Attitude) {target, 1});
+    while ((b_rule = rule_next(&jt)) != NULL) {
+      MuonType *b = b_rule->target;
 
       if (b == source)
         continue;
@@ -135,35 +129,32 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
       if (indirect_rule(inductor, source, b, target) == NULL)
         return -1;
-    }
 
-    // ∀(α) | ∃⟨α ⇒ source⟩, ∀(β) | ∃⟨target ⇒ β⟩, where neither is an implicit
-    // type of another rank: if α and β are both explicit, coerce α ⇒ β;
-    // otherwise create ⟨α ⇒ β⟩ through source
-    it = rule_iterator(inductor, (Attitude) {source, 0});
-    for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
-      MuonType *a = a_rule->source;
-      if (is_implicit_type(a) && a->rank != source->rank)
-        continue;
-
-      RuleIterator jt = rule_iterator(inductor, (Attitude) {target, 1});
-      for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
-        MuonType *b = b_rule->target;
-        if (is_implicit_type(b) && b->rank != target->rank)
-          continue;
-
-        if (!is_implicit_type(a) && !is_implicit_type(b)) {
-          if (coerce(inductor, a, b) == -1)
-            return -1;
-          continue;
-        }
+      // Handle each a | ∃⟨a ⇒ source⟩
+      it = rule_iterator(inductor, (Attitude) {source, 0});
+      while ((a_rule = rule_next(&it)) != NULL) {
+        MuonType *a = a_rule->source;
 
         if (a == b)
           continue;
-        if (rule_search(inductor, a, b) != NULL)
+
+        // Skip a if ⟨a ⇒ source⟩ is an extrusion rule
+        if (is_implicit_type(a) && a->rank != source->rank)
           continue;
 
-        if (indirect_rule(inductor, a, b, source) == NULL)
+        // If a or b is an implicit type of the same rank
+        if (is_implicit_type(a) || is_implicit_type(b)) {
+          if (rule_search(inductor, a, b) != NULL)
+            continue;
+
+          // Then just create ⟨a ⇒ b⟩
+          if (indirect_rule(inductor, a, b, source) == NULL)
+            return -1;
+
+          continue;
+        }
+
+        if (coerce(inductor, a, b) == -1)
           return -1;
       }
     }
