@@ -18,12 +18,12 @@ run_test() {
   set -e
 
   # Strip whitespace from all files
-  for i in stdout stderr stdout.expect stderr.expect; do
+  for i in stdout stderr; do
     sed -i '' -e '/./,$!d' -e :a -e '/^\s*$/N;/\n\s*$/ba' -e 's/\n\s*$//' "$root/$i" 2>/dev/null || true
   done
 
-  [ -f "$root/stdout.expect" ] && diff -u "$root"/stdout{,.expect}
-  [ -f "$root/stderr.expect" ] && diff -u "$root"/stderr{,.expect}
+  [ -n "$expected_stdout" ] && diff -u "$root/stdout" <(sed -e '/./,$!d' -e :a -e '/^\s*$/N;/\n\s*$/ba' -e 's/\n\s*$//' <<< "$expected_stdout")
+  [ -n "$expected_stderr" ] && diff -u "$root/stderr" <(sed -e '/./,$!d' -e :a -e '/^\s*$/N;/\n\s*$/ba' -e 's/\n\s*$//' <<< "$expected_stderr")
 }
 
 while IFS= read -r line; do
@@ -34,18 +34,27 @@ while IFS= read -r line; do
     rm -rf "$root" && mkdir -p "$root"
 
     section=source
+    expected_stdout= expected_stderr=
 
   elif [[ $line =~ ^([[:space:]]*)Expected\ Stdout:$ ]]; then
-    section=stdout.expect
+    section=expected_stdout
 
   elif [[ $line =~ ^([[:space:]]*)Expected\ Stderr:$ ]]; then
-    section=stderr.expect
+    section=expected_stderr
 
   elif [[ $line =~ ^[[:space:]]*$ ]] && [[ -n "$section" ]]; then
-    printf '%s\n' "$line" >> "$root/$section"
+    if [ "$section" = source ]; then
+      printf '%s\n' "$line" >> "$root/$section"
+    else
+      printf -v "$section" '%s%s\n' "${!section}" "$line"
+    fi
 
   elif [[ -n "$section" ]]; then
-    printf '%s\n' "${line#  }" >> "$root/$section"
+    if [ "$section" = source ]; then
+      printf '%s\n' "${line#  }" >> "$root/$section"
+    else
+      printf -v "$section" '%s%s\n' "${!section}" "${line#  }"
+    fi
   fi
 done
 
