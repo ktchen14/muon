@@ -798,8 +798,7 @@ void (muon_node_debug)(MuonNode *node, struct MuonNodeDebugArgs args) { //-
 
   debug("\n");
 
-  struct MuonNodeDebugArgs next_args = args;
-  next_args.indent += 2;
+  args.indent += 2;
 
   struct MuonTypeDebugScheme scheme;
   MuonSchemeExpr *scheme_expr;
@@ -808,11 +807,11 @@ void (muon_node_debug)(MuonNode *node, struct MuonNodeDebugArgs args) { //-
     if (type != NULL
         && (scheme_type = muon_type_cast(type, scheme_type)) != NULL) {
       scheme = (struct MuonTypeDebugScheme) {scheme_type, args.scheme};
-      next_args.scheme = &scheme;
+      args.scheme = &scheme;
     }
   }
 
   size_t i = 0;
   for (MuonNode *next; (next = node_at(node, i)) != NULL; i++)
-    (muon_node_debug)(next, next_args);
+    (muon_node_debug)(next, args);
 }
