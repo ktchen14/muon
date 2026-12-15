@@ -157,7 +157,7 @@ static MuonType *scheme_open(
     }
 
     // Each type in this one is opened, so rebuild it with each result
-    MuonType *result = NULL;
+    MuonType *result;
     switch ON_ABSTRACT_TYPE(attitude.type) {
       case IS_CONCRETE_TYPE(MuonBoundType *bound_type)
         assert(argv[bound_type->index]->rise == 0);
@@ -248,24 +248,17 @@ static MuonType *scheme_open(
     }
 
     attitude = type_return(next = attitude);
-    *type_series(next) = (struct TypeSeries) {
-      .next = attitude_encode(series), .result = result
-    };
-    series = next;
+    series_push(&series, next, result);
   } while (!attitude_isnull(attitude));
 
-  return type_series((Attitude) {&scheme->as_type, 0})->result;
+  return open_result(&scheme->as_type, 0);
 
 except:
   while (!attitude_isnull(attitude = type_return(attitude)))
     ;
 
-  // Clear the series of each attitude opened
-  while (!attitude_isnull(series)) {
-    struct TypeSeries *next = type_series(series);
-    series = attitude_decode(next->next);
-    *next = (struct TypeSeries) {};
-  }
+  while (!attitude_isnull(series_pop(&series, NULL)))
+    ;
   return NULL;
 }
 
@@ -274,9 +267,6 @@ static void scheme_close(MuonSchemeType *scheme) {
   Attitude series = {&scheme->as_type, 0};
   assert(type_series(series)->result != NULL);
 
-  while (!attitude_isnull(series)) {
-    struct TypeSeries *next = type_series(series);
-    series = attitude_decode(next->next);
-    *next = (struct TypeSeries) {};
-  }
+  while (!attitude_isnull(series_pop(&series, NULL)))
+    ;
 }

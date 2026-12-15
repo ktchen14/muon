@@ -86,6 +86,36 @@ static inline struct TypeSeries *type_series(Attitude attitude) {
   return &type_header(attitude.type)->series[attitude.charge];
 }
 
+/// Push the @a attitude, with its @a result, onto the front of the @a series
+static inline void series_push(
+    Attitude *series, Attitude attitude, MuonType *result) {
+  *type_series(attitude) = (struct TypeSeries) {
+    .next = attitude_encode(*series), .result = result
+  };
+  *series = attitude;
+}
+
+/**
+ * @brief Pop the attitude at the front of the @a series
+ *
+ * Its result is stored in @a result unless that's NULL, and its series is
+ * cleared.
+ *
+ * @return the attitude; otherwise a null attitude if the @a series is empty
+ */
+static inline Attitude series_pop(Attitude *series, MuonType **result) {
+  Attitude attitude = *series;
+  if (attitude_isnull(attitude))
+    return attitude;
+
+  struct TypeSeries *next = type_series(attitude);
+  *series = attitude_decode(next->next);
+  if (result != NULL)
+    *result = next->result;
+  *next = (struct TypeSeries) {};
+  return attitude;
+}
+
 /// Continue into the @a attitude
 static inline Attitude type_continue(Attitude origin, Attitude next) {
   struct TypeCursor *cursor = type_cursor(next);
