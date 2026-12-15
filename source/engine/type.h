@@ -36,11 +36,6 @@ typedef uintptr_t AttitudeCode;
   return attitude_eq(attitude, (Attitude) {});
 }
 
-/// Return @a attitude with the same type and opposite charge
-[[gnu::const]] static inline Attitude attitude_invert(Attitude attitude) {
-  return (Attitude) {attitude.type, !attitude.charge};
-}
-
 typedef struct {
   union {
     /// @internal Used to traverse a type tree

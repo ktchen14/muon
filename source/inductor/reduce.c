@@ -10,6 +10,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+/// Return @a attitude with the same type and opposite charge
+[[gnu::const]] static inline Attitude attitude_invert(Attitude attitude) {
+  return (Attitude) {attitude.type, !attitude.charge};
+}
+
 [[gnu::nonnull]] static inline MuonType *assign_solution(
     Inductor *inductor, MuonType *type, MuonType *solution) {
   assert(type->id < inductor->type_length);
