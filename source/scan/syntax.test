@@ -4,6 +4,11 @@
 
 Script
 
+--- Stderr
+
+[0 + 1]: '\n'
+[1 + 1]: end of file
+
 === Define Statement
 
 x = 42

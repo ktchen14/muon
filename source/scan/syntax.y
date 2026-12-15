@@ -148,6 +148,9 @@ script: script_argv[argv] { // {{{1
 script_argv: {
   $$ = NULL;
 
+} | '\n' {
+  $$ = NULL;
+
 } | script_argv[argv] stmt {
   $$ = node_attach($argv, $stmt);
   if (rare(++node_series(&$$->as_node)->n == 0))
