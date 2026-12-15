@@ -116,7 +116,7 @@ typedef struct {
   size_t i;
 } RuleIterator;
 
-[[gnu::nonnull]] static inline Rule *rule_search(
+[[gnu::nonnull]] static inline const Rule *rule_search(
     const Inductor *inductor, MuonType *source, MuonType *target) {
   for (size_t i = 0; i < inductor->rule_length; i++) {
     Rule *edge = &inductor->edge[i];
@@ -131,7 +131,7 @@ typedef struct {
   return (RuleIterator) {.inductor = inductor, .attitude = attitude};
 }
 
-[[gnu::nonnull]] static inline Rule *rule_next(RuleIterator *it) {
+[[gnu::nonnull]] static inline const Rule *rule_next(RuleIterator *it) {
   _Bool charge = it->attitude.charge;
   for (size_t i; (i = it->i++) < it->inductor->rule_length;) {
     Rule *edge = &it->inductor->edge[i];
