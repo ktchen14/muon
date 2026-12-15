@@ -90,51 +90,56 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   if (is_implicit_type(source) && is_implicit_type(target)) {
-    // Both are extruded to the same rank, whose closure is kept
+    // Ensure that source and target have been extruded
     assert(source->rank == target->rank);
 
     if ((rule_insert(inductor, source, target)) == NULL)
       return -1;
 
-    // ∀(α) | ∃⟨α ⇒ source⟩ and α isn't an implicit type of another rank,
-    // create ⟨α ⇒ target⟩
-    RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
-    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
+    RuleIterator it;
+    const Rule *rule;
+
+    // Handle each a | ∃⟨a ⇒ source⟩
+    it = rule_iterator(inductor, (Attitude) {source, 0});
+    while ((rule = rule_next(&it)) != NULL) {
       MuonType *a = rule->source;
+
+      if (a == target)
+        continue;
+
+      // Skip a if ⟨a ⇒ source⟩ is an extrusion rule
       if (is_implicit_type(a) && a->rank != source->rank)
         continue;
 
-      if (a == target || rule_search(inductor, a, target) != NULL)
+      if (rule_search(inductor, a, target) != NULL)
         continue;
 
-      Rule *next_rule;
-      if ((next_rule = rule_insert(inductor, a, target)) == NULL)
+      if (indirect_rule(inductor, a, target, source) == NULL)
         return -1;
-      next_rule->tag = INDIRECT_RULE;
-      next_rule->center = source;
     }
 
-    // ∀(β) | ∃⟨target ⇒ β⟩ and β isn't an implicit type of another rank,
-    // create ⟨source ⇒ β⟩
+    // Handle each b | ∃⟨target ⇒ b⟩
     it = rule_iterator(inductor, (Attitude) {target, 1});
-    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
+    while ((rule = rule_next(&it)) != NULL) {
       MuonType *b = rule->target;
+
+      if (b == source)
+        continue;
+
+      // Skip b if ⟨target ⇒ b⟩ is an extrusion rule
       if (is_implicit_type(b) && b->rank != target->rank)
         continue;
 
-      if (b == source || rule_search(inductor, source, b) != NULL)
+      if (rule_search(inductor, source, b) != NULL)
         continue;
 
-      Rule *next_rule;
-      if ((next_rule = rule_insert(inductor, source, b)) == NULL)
+      if (indirect_rule(inductor, source, b, target) == NULL)
         return -1;
-      next_rule->tag = INDIRECT_RULE;
-      next_rule->center = target;
     }
 
     // ∀(α) | ∃⟨α ⇒ source⟩, ∀(β) | ∃⟨target ⇒ β⟩, where neither is an implicit
     // type of another rank: if α and β are both explicit, coerce α ⇒ β;
-    // otherwise create ⟨α ⇒ β⟩
+    // otherwise create ⟨α ⇒ β⟩ through source
     it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
       MuonType *a = a_rule->source;
@@ -153,14 +158,13 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
           continue;
         }
 
-        if (a == b || rule_search(inductor, a, b) != NULL)
+        if (a == b)
+          continue;
+        if (rule_search(inductor, a, b) != NULL)
           continue;
 
-        Rule *next_rule;
-        if ((next_rule = rule_insert(inductor, a, b)) == NULL)
+        if (indirect_rule(inductor, a, b, source) == NULL)
           return -1;
-        next_rule->tag = INDIRECT_RULE;
-        next_rule->center = source;
       }
     }
 
