@@ -25,6 +25,8 @@ int main(int argc, char *argv[]) {
     fprintf(stderr, "Parse error\n");
     return EXIT_FAILURE;
   }
+
+  muon_debug_stream = stdout;
   muon_node_debug(&script->as_node);
 
   return EXIT_SUCCESS;

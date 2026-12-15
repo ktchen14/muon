@@ -2,6 +2,12 @@
 
 x = 42
 
+--- Stdout
+
+Script
+  DefineStmt(name = x)
+    IntegerExpr(data = 42)
+
 --- Stderr
 
 [0 + 1]: NAME
@@ -9,13 +15,16 @@ x = 42
 [4 + 2]: INTEGER_LITERAL(integer = 42)
 [6 + 1]: '\n'
 [7 + 1]: end of file
-Script
-  DefineStmt(name = x)
-    IntegerExpr(data = 42)
 
 === Define Boolean
 
 flag = true
+
+--- Stdout
+
+Script
+  DefineStmt(name = flag)
+    BooleanExpr(data = true)
 
 --- Stderr
 
@@ -24,13 +33,19 @@ flag = true
 [7 + 4]: BOOLEAN_LITERAL(boolean = true)
 [11 + 1]: '\n'
 [12 + 1]: end of file
-Script
-  DefineStmt(name = flag)
-    BooleanExpr(data = true)
 
 === Define Vector
 
 vec = [1, 2, 3]
+
+--- Stdout
+
+Script
+  DefineStmt(name = vec)
+    VectorExpr
+      IntegerExpr(data = 1)
+      IntegerExpr(data = 2)
+      IntegerExpr(data = 3)
 
 --- Stderr
 
@@ -45,16 +60,16 @@ vec = [1, 2, 3]
 [14 + 1]: ']'
 [15 + 1]: '\n'
 [16 + 1]: end of file
-Script
-  DefineStmt(name = vec)
-    VectorExpr
-      IntegerExpr(data = 1)
-      IntegerExpr(data = 2)
-      IntegerExpr(data = 3)
 
 === Define Empty Vector
 
 empty = []
+
+--- Stdout
+
+Script
+  DefineStmt(name = empty)
+    VectorExpr
 
 --- Stderr
 
@@ -64,13 +79,20 @@ empty = []
 [9 + 1]: ']'
 [10 + 1]: '\n'
 [11 + 1]: end of file
-Script
-  DefineStmt(name = empty)
-    VectorExpr
 
 === Define Record
 
 point = (x = 42, y = true)
+
+--- Stdout
+
+Script
+  DefineStmt(name = point)
+    RecordExpr
+      ExprMember(name = x)
+        IntegerExpr(data = 42)
+      ExprMember(name = y)
+        BooleanExpr(data = true)
 
 --- Stderr
 
@@ -87,17 +109,16 @@ point = (x = 42, y = true)
 [25 + 1]: ')'
 [26 + 1]: '\n'
 [27 + 1]: end of file
-Script
-  DefineStmt(name = point)
-    RecordExpr
-      ExprMember(name = x)
-        IntegerExpr(data = 42)
-      ExprMember(name = y)
-        BooleanExpr(data = true)
 
 === Define Empty Record
 
 unit = ()
+
+--- Stdout
+
+Script
+  DefineStmt(name = unit)
+    RecordExpr
 
 --- Stderr
 
@@ -107,13 +128,18 @@ unit = ()
 [8 + 1]: ')'
 [9 + 1]: '\n'
 [10 + 1]: end of file
-Script
-  DefineStmt(name = unit)
-    RecordExpr
 
 === Define Lambda
 
 identity = lambda x = x
+
+--- Stdout
+
+Script
+  DefineStmt(name = identity)
+    LambdaExpr
+      VariableView(name = x)
+      NameExpr(name = x)
 
 --- Stderr
 
@@ -126,16 +152,19 @@ identity = lambda x = x
 [22 + 1]: NAME
 [23 + 1]: '\n'
 [24 + 1]: end of file
-Script
-  DefineStmt(name = identity)
-    LambdaExpr
-      VariableView(name = x)
-      NameExpr(name = x)
 
 === Multiple Definitions
 
 x = 42
 y = true
+
+--- Stdout
+
+Script
+  DefineStmt(name = x)
+    IntegerExpr(data = 42)
+  DefineStmt(name = y)
+    BooleanExpr(data = true)
 
 --- Stderr
 
@@ -148,8 +177,3 @@ y = true
 [11 + 4]: BOOLEAN_LITERAL(boolean = true)
 [15 + 1]: '\n'
 [16 + 1]: end of file
-Script
-  DefineStmt(name = x)
-    IntegerExpr(data = 42)
-  DefineStmt(name = y)
-    BooleanExpr(data = true)

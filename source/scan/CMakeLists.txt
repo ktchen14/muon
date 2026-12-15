@@ -29,8 +29,8 @@ if(PROJECT_IS_TOP_LEVEL)
   )
   set_tests_properties(scan-test PROPERTIES FIXTURES_SETUP scan-test)
 
-  add_test(NAME basic_tests.txt COMMAND
-    simple-test $<TARGET_FILE:scan-test> "${CMAKE_CURRENT_SOURCE_DIR}/basic_tests.txt"
+  add_test(NAME scan-syntax COMMAND
+    simple-test $<TARGET_FILE:scan-test> "${CMAKE_CURRENT_SOURCE_DIR}/syntax.test"
   )
-  set_tests_properties(basic_tests.txt PROPERTIES FIXTURES_REQUIRED scan-test)
+  set_tests_properties(scan-syntax PROPERTIES FIXTURES_REQUIRED scan-test)
 endif()
