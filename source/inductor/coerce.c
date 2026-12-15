@@ -48,16 +48,11 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         if (rule_search(inductor, next, target) != NULL)
           continue;
 
-        // Then just create ⟨τ ⇒ target⟩
-        Rule *next_rule;
-        if ((next_rule = rule_insert(inductor, next, target)) == NULL)
+        // Then create ⟨τ ⇒ target⟩ through source
+        if (indirect_rule(inductor, next, target, source) == NULL)
           return -1;
-        next_rule->tag = INDIRECT_RULE;
-        next_rule->center = source;
-        continue;
       }
 
-      // Otherwise we must coerce τ ⇒ target
       if (coerce(inductor, next, target) == -1)
         return -1;
     }
@@ -77,12 +72,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
           continue;
 
         // Then just create ⟨source ⇒ τ⟩
-        Rule *next_rule;
-        if ((next_rule = rule_insert(inductor, source, next)) == NULL)
+        if (indirect_rule(inductor, source, next, target) == NULL)
           return -1;
-        next_rule->tag = INDIRECT_RULE;
-        next_rule->center = target;
-        continue;
       }
 
       // Otherwise we must coerce source ⇒ τ
