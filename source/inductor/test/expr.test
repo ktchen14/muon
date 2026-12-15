@@ -1,0 +1,101 @@
+=== Boolean
+
+x = true
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = x) ∷ Boolean
+    BooleanExpr(data = true) ∷ Boolean
+
+=== Cast
+
+x = 42 ∷ Integer
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = x) ∷ Integer
+    CastExpr ∷ Integer
+      IntegerSign ∷ Integer
+      IntegerExpr(data = 42) ∷ Integer
+
+=== Integer
+
+x = 42
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = x) ∷ Integer
+    IntegerExpr(data = 42) ∷ Integer
+
+=== Invoke
+
+x = (lambda x = x) 1
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = x) ∷ Integer
+    InvokeExpr ∷ Integer
+      LambdaExpr ∷ Integer → Integer
+        VariableView(name = x) ∷ Integer
+        NameExpr(name = x) ∷ Integer
+      IntegerExpr(data = 1) ∷ Integer
+
+=== Lambda
+
+x = lambda x = x
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = x) ∷ ⊥ → ⊥
+    LambdaExpr ∷ ⊥ → ⊥
+      VariableView(name = x) ∷ ⊥
+      NameExpr(name = x) ∷ ⊥
+
+=== Record
+
+x = (a = 1, b = true)
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = x) ∷ (a: Integer, b: Boolean)
+    RecordExpr ∷ (a: Integer, b: Boolean)
+      ExprMember(name = a) ∷ Integer
+        IntegerExpr(data = 1) ∷ Integer
+      ExprMember(name = b) ∷ Boolean
+        BooleanExpr(data = true) ∷ Boolean
+
+=== Scheme
+
+id = ∀(t: t -> t) lambda x = x
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = id) ∷ ∀(t | t → t)
+    SchemeExpr ∷ ∀(t | t → t)
+      SchemeSign ∷ ∀(t | t → t)
+        SchemeMember(name = t) ∷ t
+        LambdaSign ∷ t → t
+          NameSign(name = t) ∷ t
+          NameSign(name = t) ∷ t
+      LambdaExpr ∷ t → t
+        VariableView(name = x) ∷ t
+        NameExpr(name = x) ∷ t
+
+=== Vector
+
+x = [1, 2]
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = x) ∷ [Integer]
+    VectorExpr ∷ [Integer]
+      IntegerExpr(data = 1) ∷ Integer
+      IntegerExpr(data = 2) ∷ Integer

@@ -14,25 +14,25 @@ invoke-test() {
   script="${script##+([[:space:]])}" script="${script%%+([[:space:]])}"
   "$1" <<< "$script" > result/stdout 2> result/stderr || true
 
-  stdout="${stdout##+([[:space:]])}" stdout="${stdout%%+([[:space:]])}"
+  o="${o##+([[:space:]])}" o="${o%%+([[:space:]])}" o="${o:+$o$'\n'}"
   args=(-L "(stdout)" -L "(expected stdout)")
-  diff -u "${args[@]}" result/stdout <(echo "$stdout") || status=$?
+  diff -u "${args[@]}" result/stdout <(printf %s "$o") || status=$?
 
-  stderr="${stderr##+([[:space:]])}" stderr="${stderr%%+([[:space:]])}"
+  e="${e##+([[:space:]])}" e="${e%%+([[:space:]])}" e="${e:+$e$'\n'}"
   args=(-L "(stderr)" -L "(expected stderr)")
-  diff -u "${args[@]}" result/stderr <(echo "$stderr") || status=$?
+  diff -u "${args[@]}" result/stderr <(printf %s "$e") || status=$?
 }
 
 while IFS= read -r string; do
   if [[ $string =~ ^===[[:space:]]+(.+)$ ]]; then
     [ -n "$name" ] && invoke-test "$1"
-    name="${BASH_REMATCH[1]}" variable=script script= stdout= stderr=
+    name="${BASH_REMATCH[1]}" variable=script script= o= e=
 
   elif [[ $string =~ ^---[[:space:]]+Stderr$ ]]; then
-    variable=stderr
+    variable=e
 
   elif [[ $string =~ ^---[[:space:]]+Stdout$ ]]; then
-    variable=stdout
+    variable=o
 
   elif [[ -n "$variable" ]]; then
     printf -v "$variable" '%s%s\n' "${!variable}" "$string"
