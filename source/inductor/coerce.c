@@ -39,15 +39,16 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if (is_implicit_type(source) && !is_implicit_type(target)) {
     // Handle each τ | ∃⟨τ ⇒ source⟩
     RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
-    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
+    const Rule *rule;
+    while ((rule = rule_next(&it)) != NULL) {
       MuonType *next = rule->source;
 
-      // If τ is an implicit type with the same rank as source, then just create
-      // ⟨τ ⇒ target⟩.
+      // If τ is an implicit type with the same rank as source
       if (is_implicit_type(next) && next->rank == source->rank) {
         if (rule_search(inductor, next, target) != NULL)
           continue;
 
+        // Then just create ⟨τ ⇒ target⟩
         Rule *next_rule;
         if ((next_rule = rule_insert(inductor, next, target)) == NULL)
           return -1;
@@ -56,6 +57,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         continue;
       }
 
+      // Otherwise we must coerce τ ⇒ target
       if (coerce(inductor, next, target) == -1)
         return -1;
     }
@@ -65,15 +67,16 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if (!is_implicit_type(source) && is_implicit_type(target)) {
     // Handle each τ | ∃⟨target ⇒ τ⟩
     RuleIterator it = rule_iterator(inductor, (Attitude) {target, 1});
-    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
+    const Rule *rule;
+    while ((rule = rule_next(&it)) != NULL) {
       MuonType *next = rule->target;
 
-      // If τ is an implicit type with the same rank as target, then just create
-      // ⟨source ⇒ τ⟩.
+      // If τ is an implicit type with the same rank as target
       if (is_implicit_type(next) && next->rank == target->rank) {
         if (rule_search(inductor, source, next) != NULL)
           continue;
 
+        // Then just create ⟨source ⇒ τ⟩
         Rule *next_rule;
         if ((next_rule = rule_insert(inductor, source, next)) == NULL)
           return -1;
@@ -82,6 +85,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         continue;
       }
 
+      // Otherwise we must coerce source ⇒ τ
       if (coerce(inductor, source, next) == -1)
         return -1;
     }
@@ -92,44 +96,72 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     // Both are extruded to the same rank, whose closure is kept
     assert(source->rank == target->rank);
 
-    // ∀(α) | α is source or ∃⟨α ⇒ source⟩,
-    // ∀(β) | β is target or ∃⟨target ⇒ β⟩,
-    // where neither α nor β is an implicit type of another rank: if α and β
-    // are both explicit, coerce α ⇒ β; otherwise create ⟨α ⇒ β⟩ to maintain
-    // the same-rank transitive closure.
+    // ∀(α) | ∃⟨α ⇒ source⟩ and α isn't an implicit type of another rank,
+    // create ⟨α ⇒ target⟩
     RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
-    for (MuonType *a = source; a != NULL;) {
+    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
+      MuonType *a = rule->source;
+      if (is_implicit_type(a) && a->rank != source->rank)
+        continue;
+
+      if (a == target || rule_search(inductor, a, target) != NULL)
+        continue;
+
+      Rule *next_rule;
+      if ((next_rule = rule_insert(inductor, a, target)) == NULL)
+        return -1;
+      next_rule->tag = INDIRECT_RULE;
+      next_rule->center = source;
+    }
+
+    // ∀(β) | ∃⟨target ⇒ β⟩ and β isn't an implicit type of another rank,
+    // create ⟨source ⇒ β⟩
+    it = rule_iterator(inductor, (Attitude) {target, 1});
+    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
+      MuonType *b = rule->target;
+      if (is_implicit_type(b) && b->rank != target->rank)
+        continue;
+
+      if (b == source || rule_search(inductor, source, b) != NULL)
+        continue;
+
+      Rule *next_rule;
+      if ((next_rule = rule_insert(inductor, source, b)) == NULL)
+        return -1;
+      next_rule->tag = INDIRECT_RULE;
+      next_rule->center = target;
+    }
+
+    // ∀(α) | ∃⟨α ⇒ source⟩, ∀(β) | ∃⟨target ⇒ β⟩, where neither is an implicit
+    // type of another rank: if α and β are both explicit, coerce α ⇒ β;
+    // otherwise create ⟨α ⇒ β⟩
+    it = rule_iterator(inductor, (Attitude) {source, 0});
+    for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
+      MuonType *a = a_rule->source;
+      if (is_implicit_type(a) && a->rank != source->rank)
+        continue;
+
       RuleIterator jt = rule_iterator(inductor, (Attitude) {target, 1});
-      for (MuonType *b = target; b != NULL;) {
+      for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
+        MuonType *b = b_rule->target;
+        if (is_implicit_type(b) && b->rank != target->rank)
+          continue;
+
         if (!is_implicit_type(a) && !is_implicit_type(b)) {
           if (coerce(inductor, a, b) == -1)
             return -1;
-        } else if (a != b && rule_search(inductor, a, b) == NULL) {
-          Rule *next_rule;
-          if ((next_rule = rule_insert(inductor, a, b)) == NULL)
-            return -1;
-          next_rule->tag = INDIRECT_RULE;
-          next_rule->center = a == source ? target : source;
+          continue;
         }
 
-        const Rule *rule;
-        while ((rule = rule_next(&jt)) != NULL) {
-          b = rule->target;
-          if (!is_implicit_type(b) || b->rank == target->rank)
-            break;
-        }
-        if (rule == NULL)
-          b = NULL;
-      }
+        if (a == b || rule_search(inductor, a, b) != NULL)
+          continue;
 
-      const Rule *rule;
-      while ((rule = rule_next(&it)) != NULL) {
-        a = rule->source;
-        if (!is_implicit_type(a) || a->rank == source->rank)
-          break;
+        Rule *next_rule;
+        if ((next_rule = rule_insert(inductor, a, b)) == NULL)
+          return -1;
+        next_rule->tag = INDIRECT_RULE;
+        next_rule->center = source;
       }
-      if (rule == NULL)
-        a = NULL;
     }
 
     return 0;
