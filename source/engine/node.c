@@ -805,7 +805,8 @@ void (muon_node_debug)(MuonNode *node, struct MuonNodeDebugArgs args) { //-
   MuonSchemeExpr *scheme_expr;
   if ((scheme_expr = muon_node_cast(node, scheme_expr)) != NULL) {
     MuonSchemeType *scheme_type;
-    if (type != NULL && (scheme_type = muon_type_cast(type, scheme_type)) != NULL) {
+    if (type != NULL
+        && (scheme_type = muon_type_cast(type, scheme_type)) != NULL) {
       scheme = (struct MuonTypeDebugScheme) {scheme_type, args.scheme};
       next_args.scheme = &scheme;
     }

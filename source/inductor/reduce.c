@@ -428,8 +428,8 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
       case MUON_IMPLICIT_TYPE: {
         MuonType *semisolution[2] = {};
 
-        if ((semisolution[cursor.charge] =
-                 reduce_implicit_type(inductor, cursor))
+        if ((semisolution[cursor.charge] = reduce_implicit_type(
+                 inductor, cursor))
             == NULL)
           return NULL;
 
