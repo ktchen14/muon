@@ -132,6 +132,7 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
     }
 
     // Reconstruct the adjusted type on return
+    Attitude *series = &adjuster->complete;
     MuonType *result;
     switch ON_ABSTRACT_TYPE(attitude.type) {
       case IS_CONCRETE_TYPE(MuonCoreType *core_type) {
@@ -159,6 +160,8 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
       }
 
       case MUON_IMPLICIT_TYPE: {
+        series = &adjuster->implicit;
+
         MuonImplicitType *type;
         if ((type = muon_implicit_type(engine, adjuster->rank)) == NULL)
           goto except;
@@ -257,9 +260,6 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         goto except;
 
     attitude = type_return(next = attitude);
-    Attitude *series = (Attitude *[]) {
-      &adjuster->complete, &adjuster->implicit
-    }[is_implicit_type(next.type)];
     series_push(series, next, result);
   } while (!attitude_isnull(attitude));
 
