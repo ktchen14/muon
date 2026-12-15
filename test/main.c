@@ -9,26 +9,10 @@
 #include <string.h>
 
 int main(int argc, char *argv[]) {
-  const char *muon = argc > 0 ? argv[0] : "muon";
-  
-  if (argc != 2) {
-    fprintf(stderr, "Usage: %s <input_file>\n", muon);
-    return EXIT_FAILURE;
-  }
-
-  // Read input file
   char buffer[4096];
-  FILE *stream;
-  if ((stream = fopen(argv[1], "r")) == NULL) {
-    fprintf(stderr, "%s: fopen(): %s\n", muon, strerror(errno));
-    return EXIT_FAILURE;
-  }
-
-  size_t read = fread(buffer, 1, sizeof(buffer) - 1, stream);
+  size_t read = fread(buffer, 1, sizeof(buffer) - 1, stdin);
   buffer[read] = '\0';
-  fclose(stream);
 
-  // Parse the Muon script
   MuonEngine engine = {0};
   if (muon_engine_initialize(&engine) == NULL)
     return EXIT_FAILURE;

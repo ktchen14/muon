@@ -1,34 +1,36 @@
-Test: Define Statement
-  define x = 42
+=== Define Statement
 
-  Expected Stdout:
-  Expected Stderr:
-  [0 + 6]: define
-  [6 + 1]: ' '
-  [7 + 1]: NAME
-  [9 + 1]: '='
-  [11 + 2]: INTEGER_LITERAL(integer = 42)
-  [13 + 1]: '\n'
-  [14 + 1]: end of file
-  Script #2
-    DefineStmt(name = x) #1
-      IntegerExpr(data = 42) #0
+define x = 42
 
-Test: Define Boolean
-  define flag = true
+--- Stderr
 
-  Expected Stdout:
-  Expected Stderr:
-  [0 + 6]: define
-  [6 + 1]: ' '
-  [7 + 4]: NAME
-  [12 + 1]: '='
-  [14 + 4]: BOOLEAN_LITERAL(boolean = true)
-  [18 + 1]: '\n'
-  [19 + 1]: end of file
-  Script #2
-    DefineStmt(name = flag) #1
-      BooleanExpr(data = true) #0
+[0 + 6]: define
+[6 + 1]: ' '
+[7 + 1]: NAME
+[9 + 1]: '='
+[11 + 2]: INTEGER_LITERAL(integer = 42)
+[13 + 1]: '\n'
+[14 + 1]: end of file
+Script #2
+  DefineStmt(name = x) #1
+    IntegerExpr(data = 42) #0
+
+=== Define Boolean
+
+define flag = true
+
+--- Stderr
+
+[0 + 6]: define
+[6 + 1]: ' '
+[7 + 4]: NAME
+[12 + 1]: '='
+[14 + 4]: BOOLEAN_LITERAL(boolean = true)
+[18 + 1]: '\n'
+[19 + 1]: end of file
+Script #2
+  DefineStmt(name = flag) #1
+    BooleanExpr(data = true) #0
 
 Test: Define Vector
   define vec = [1, 2, 3]
