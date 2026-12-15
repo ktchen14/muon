@@ -77,8 +77,7 @@ struct Inductor {
 
   MuonCore *datatype_core;
 
-  /// The node whose constraint was restrained last, or NULL if none was: each
-  /// edge inserted takes it as its reason
+  /// Node to record as the reason on each inserted rule
   MuonNode *reason;
 
   /**

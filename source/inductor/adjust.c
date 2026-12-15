@@ -10,11 +10,10 @@
 typedef struct {
   Inductor *inductor;
 
-  /// The rank each type is adjusted to
+  /// Target rank to adjust each type to
   size_t rank;
 
-  /// Each attitude adjusted so far, linked through its series, with its result,
-  /// other than an implicit type whose bounds aren't adjusted yet
+  /// Series of each complete type in the adjustment
   Attitude complete;
 
   /// Each implicit type adjusted so far whose bounds aren't adjusted yet,
@@ -84,31 +83,30 @@ static inline Attitude adjustment_at(Attitude origin, size_t i) {
   return type_at(origin, i);
 }
 
-/**
- * @brief Return the adjustment of the @a type at the @a charge, or NULL if it
- * hasn't been made
- *
- * A type no deeper than the rank is its own adjustment. The @a type mustn't be
- * on a walk in progress at the @a charge, as its series is in use as a cursor
- * then.
- */
+/// Return the result of the @a type, at the @a charge, in the @a adjuster
 static MuonType *adjustment(
     const Adjuster *adjuster, MuonType *type, _Bool charge) {
   const Inductor *inductor = adjuster->inductor;
-  size_t rank = adjuster->rank;
 
-  if (type->rank <= rank)
+  if (type->rank <= adjuster->rank)
     return type;
 
+  Attitude attitude = {type, charge};
+
   MuonType *result;
-  if ((result = type_series((Attitude) {type, charge})->result) != NULL)
+  if ((result = type_series(attitude)->result) != NULL)
     return result;
 
   for (size_t i = 0; i < inductor->adjustment_length; i++) {
     struct Adjustment adjustment = inductor->adjustment[i];
-    if (adjustment.root == type && adjustment.rank == rank
-        && adjustment.charge == charge)
-      return adjustment.result;
+    if (adjustment.root != type)
+      continue;
+    if (adjustment.charge != charge)
+      continue;
+    if (adjustment.rank != adjuster->rank)
+      continue;
+
+    return adjustment.result;
   }
   return NULL;
 }
@@ -225,10 +223,10 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         // A lower bound is positive like the scheme itself, and an upper
         // bound is negative
         for (size_t i = 0; i < scheme_type->argc; i++) {
-          MuonBinder binder = scheme_type->argv[i];
-          binder.join = adjustment(adjuster, binder.join, attitude.charge);
-          binder.meet = adjustment(adjuster, binder.meet, !attitude.charge);
-          object->argv[i] = binder;
+          MuonBinder argument = scheme_type->argv[i];
+          argument.join = adjustment(adjuster, argument.join, attitude.charge);
+          argument.meet = adjustment(adjuster, argument.meet, !attitude.charge);
+          object->argv[i] = argument;
         }
 
         MuonType *matter = scheme_type->matter;
