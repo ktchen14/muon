@@ -37,13 +37,13 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return -1;
 
   if (is_implicit_type(source) && !is_implicit_type(target)) {
+    // Handle each τ | ∃⟨τ ⇒ source⟩
     RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       MuonType *next = rule->source;
 
-      // ∀(τ) | ∃⟨τ ⇒ source⟩, if τ is an implicit type with the same rank,
-      // create ⟨τ ⇒ target⟩ to maintain the target-side same-rank transitive
-      // closure of τ.
+      // If τ is an implicit type with the same rank as source, then just create
+      // ⟨τ ⇒ target⟩.
       if (is_implicit_type(next) && next->rank == source->rank) {
         if (rule_search(inductor, next, target) != NULL)
           continue;
@@ -63,10 +63,26 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   if (!is_implicit_type(source) && is_implicit_type(target)) {
-    // ∀(τ) | ∃⟨target ⇒ τ⟩, coerce source ⇒ τ
+    // Handle each τ | ∃⟨target ⇒ τ⟩
     RuleIterator it = rule_iterator(inductor, (Attitude) {target, 1});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
-      if (coerce(inductor, source, rule->target) == -1)
+      MuonType *next = rule->target;
+
+      // If τ is an implicit type with the same rank as target, then just create
+      // ⟨source ⇒ τ⟩.
+      if (is_implicit_type(next) && next->rank == target->rank) {
+        if (rule_search(inductor, source, next) != NULL)
+          continue;
+
+        Rule *next_rule;
+        if ((next_rule = rule_insert(inductor, source, next)) == NULL)
+          return -1;
+        next_rule->tag = INDIRECT_RULE;
+        next_rule->center = target;
+        continue;
+      }
+
+      if (coerce(inductor, source, next) == -1)
         return -1;
     }
     return 0;
@@ -76,27 +92,46 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     // Both are extruded to the same rank, whose closure is kept
     assert(source->rank == target->rank);
 
-    // ∀(τ) | ∃⟨τ ⇒ source⟩ and τ isn't an implicit type of another rank,
-    // coerce τ ⇒ target
+    // ∀(α) | α is source or ∃⟨α ⇒ source⟩,
+    // ∀(β) | β is target or ∃⟨target ⇒ β⟩,
+    // where neither α nor β is an implicit type of another rank: if α and β
+    // are both explicit, coerce α ⇒ β; otherwise create ⟨α ⇒ β⟩ to maintain
+    // the same-rank transitive closure.
     RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
-    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
-      MuonType *t = rule->source;
-      if (is_implicit_type(t) && t->rank != source->rank)
-        continue;
-      if (coerce(inductor, t, target) == -1)
-        return -1;
+    for (MuonType *a = source; a != NULL;) {
+      RuleIterator jt = rule_iterator(inductor, (Attitude) {target, 1});
+      for (MuonType *b = target; b != NULL;) {
+        if (!is_implicit_type(a) && !is_implicit_type(b)) {
+          if (coerce(inductor, a, b) == -1)
+            return -1;
+        } else if (a != b && rule_search(inductor, a, b) == NULL) {
+          Rule *next_rule;
+          if ((next_rule = rule_insert(inductor, a, b)) == NULL)
+            return -1;
+          next_rule->tag = INDIRECT_RULE;
+          next_rule->center = a == source ? target : source;
+        }
+
+        const Rule *rule;
+        while ((rule = rule_next(&jt)) != NULL) {
+          b = rule->target;
+          if (!is_implicit_type(b) || b->rank == target->rank)
+            break;
+        }
+        if (rule == NULL)
+          b = NULL;
+      }
+
+      const Rule *rule;
+      while ((rule = rule_next(&it)) != NULL) {
+        a = rule->source;
+        if (!is_implicit_type(a) || a->rank == source->rank)
+          break;
+      }
+      if (rule == NULL)
+        a = NULL;
     }
 
-    // ∀(τ) | ∃⟨target ⇒ τ⟩ and τ isn't an implicit type of another rank,
-    // coerce source ⇒ τ
-    it = rule_iterator(inductor, (Attitude) {target, 1});
-    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
-      MuonType *t = rule->target;
-      if (is_implicit_type(t) && t->rank != target->rank)
-        continue;
-      if (coerce(inductor, source, t) == -1)
-        return -1;
-    }
     return 0;
   }
 
