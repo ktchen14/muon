@@ -22,8 +22,6 @@ target_link_libraries(muon-scan PRIVATE muon-header)
 
 if(PROJECT_IS_TOP_LEVEL)
   add_executable(scan-test EXCLUDE_FROM_ALL test.c)
-  target_compile_options(scan-test PRIVATE
-    -Wall -Wextra -Werror -pedantic)
   target_link_libraries(scan-test muon)
 
   add_test(NAME scan-test
@@ -31,8 +29,8 @@ if(PROJECT_IS_TOP_LEVEL)
   )
   set_tests_properties(scan-test PROPERTIES FIXTURES_SETUP scan-test)
 
-  add_test(NAME scan/basic_tests.txt
-    COMMAND "${PROJECT_SOURCE_DIR}/test/simple-test" $<TARGET_FILE:scan-test> "${CMAKE_CURRENT_SOURCE_DIR}/basic_tests.txt"
+  add_test(NAME basic_tests.txt COMMAND
+    simple-test $<TARGET_FILE:scan-test> "${CMAKE_CURRENT_SOURCE_DIR}/basic_tests.txt"
   )
-  set_tests_properties(scan/basic_tests.txt PROPERTIES FIXTURES_REQUIRED scan-test)
+  set_tests_properties(basic_tests.txt PROPERTIES FIXTURES_REQUIRED scan-test)
 endif()

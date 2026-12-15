@@ -1,7 +1,7 @@
 #include <muon.h>
 
-#include "../source/common.h"
-#include "../source/status.h"
+#include "../common.h"
+#include "../status.h"
 
 #include <errno.h>
 #include <stdio.h>

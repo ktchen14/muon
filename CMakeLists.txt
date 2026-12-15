@@ -41,6 +41,7 @@ target_link_libraries(muon-main PRIVATE muon)
 
 if(PROJECT_IS_TOP_LEVEL)
   include(CTest)
+  add_subdirectory(test)
 endif()
 
 add_subdirectory(source)
@@ -51,7 +52,3 @@ file(GLOB_RECURSE FORMAT_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/source/*.h"
 )
 add_custom_target(format COMMAND clang-format -i ${FORMAT_SOURCES} VERBATIM)
-
-if(PROJECT_IS_TOP_LEVEL)
-  add_subdirectory(test)
-endif()
