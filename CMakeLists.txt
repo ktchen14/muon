@@ -39,6 +39,10 @@ target_compile_definitions(muon-main PRIVATE ${LLVM_DEFINITIONS_LIST})
 target_include_directories(muon-main PRIVATE ${LLVM_INCLUDE_DIRS})
 target_link_libraries(muon-main PRIVATE muon)
 
+if(PROJECT_IS_TOP_LEVEL)
+  include(CTest)
+endif()
+
 add_subdirectory(source)
 
 file(GLOB_RECURSE FORMAT_SOURCES
@@ -49,8 +53,5 @@ file(GLOB_RECURSE FORMAT_SOURCES
 add_custom_target(format COMMAND clang-format -i ${FORMAT_SOURCES} VERBATIM)
 
 if(PROJECT_IS_TOP_LEVEL)
-  include(CTest)
-  if(BUILD_TESTING)
-    add_subdirectory(test)
-  endif()
+  add_subdirectory(test)
 endif()
