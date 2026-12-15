@@ -1,4 +1,4 @@
-#include "extrude.h"
+#include "adjust.h"
 
 #include "common.h"
 
@@ -6,28 +6,28 @@
 #include <errno.h>
 #include <stdlib.h>
 
-/// Record that extruding the @a root to the @a rank gives the @a result, and
+/// Record that adjusting the @a root to the @a rank gives the @a result, and
 /// return the @a result (or NULL on error)
-static MuonType *extrusion_record(
+static MuonType *adjustment_record(
     Inductor *inductor, Attitude root, size_t rank, MuonType *result) {
-  if (inductor->extrusion_length >= inductor->extrusion_volume) {
-    size_t volume = inductor->extrusion_volume;
+  if (inductor->adjustment_length >= inductor->adjustment_volume) {
+    size_t volume = inductor->adjustment_volume;
     if (rare(__builtin_mul_overflow(volume, 2, &volume)))
       return errno = ENOMEM, NULL;
 
     size_t size;
-    if (rare(__builtin_mul_overflow(volume, sizeof(struct Extrusion), &size)))
+    if (rare(__builtin_mul_overflow(volume, sizeof(struct Adjustment), &size)))
       return errno = ENOMEM, NULL;
 
-    struct Extrusion *data;
-    if ((data = realloc(inductor->extrusion, size)) == NULL)
+    struct Adjustment *data;
+    if ((data = realloc(inductor->adjustment, size)) == NULL)
       return NULL;
-    inductor->extrusion = data;
+    inductor->adjustment = data;
 
-    inductor->extrusion_volume = volume;
+    inductor->adjustment_volume = volume;
   }
 
-  inductor->extrusion[inductor->extrusion_length++] = (struct Extrusion) {
+  inductor->adjustment[inductor->adjustment_length++] = (struct Adjustment) {
     .root = root.type,
     .rank = rank,
     .charge = root.charge,
@@ -44,7 +44,7 @@ static MuonType *extrusion_record(
  * @a result ⇒ type. It's inserted directly, so nothing else that follows from
  * it is made.
  */
-static MuonType *extrusion_edge(
+static MuonType *adjustment_edge(
     Inductor *inductor, Attitude attitude, MuonType *result) {
   if (attitude.type == result)
     return result;
@@ -58,22 +58,22 @@ static MuonType *extrusion_edge(
   return result;
 }
 
-/// Return the <em>i</em>th type in the @a origin that's extruded with it
-static inline Attitude extrusion_at(Attitude origin, size_t i) {
-  // An instance type's matter isn't extruded
+/// Return the <em>i</em>th type in the @a origin that's adjusted with it
+static inline Attitude adjustment_at(Attitude origin, size_t i) {
+  // An instance type's matter isn't adjusted
   if (origin.type->tag == MUON_INSTANCE_TYPE)
     return (Attitude) {};
   return type_at(origin, i);
 }
 
 /**
- * @brief Return the extrusion of the @a attitude to the @a rank, or NULL if it
+ * @brief Return the adjustment of the @a attitude to the @a rank, or NULL if it
  * hasn't been made
  *
- * A type no deeper than the @a rank is its own extrusion. The @a attitude
+ * A type no deeper than the @a rank is its own adjustment. The @a attitude
  * mustn't be on a walk in progress, as its series is in use as a cursor then.
  */
-static MuonType *extrusion_result(
+static MuonType *adjustment_result(
     const Inductor *inductor, Attitude attitude, size_t rank) {
   if (attitude.type->rank <= rank)
     return attitude.type;
@@ -82,23 +82,23 @@ static MuonType *extrusion_result(
   if ((result = type_series(attitude)->result) != NULL)
     return result;
 
-  for (size_t i = 0; i < inductor->extrusion_length; i++) {
-    struct Extrusion extrusion = inductor->extrusion[i];
-    if (extrusion.root == attitude.type && extrusion.rank == rank
-        && extrusion.charge == attitude.charge)
-      return extrusion.result;
+  for (size_t i = 0; i < inductor->adjustment_length; i++) {
+    struct Adjustment adjustment = inductor->adjustment[i];
+    if (adjustment.root == attitude.type && adjustment.rank == rank
+        && adjustment.charge == attitude.charge)
+      return adjustment.result;
   }
   return NULL;
 }
 
 /**
- * @brief Return the @a root extruded to the @a rank, extruding each type in it
- * that isn't extruded yet (or NULL on error)
+ * @brief Return the @a root adjusted to the @a rank, adjusting each type in it
+ * that isn't adjusted yet (or NULL on error)
  *
  * An implicit type in it is copied and added to the @a pending series, as its
- * bounds aren't extruded. Each other type is added to the @a series.
+ * bounds aren't adjusted. Each other type is added to the @a series.
  */
-static MuonType *extrusion_walk(
+static MuonType *adjustment_walk(
     Inductor *inductor,
     Attitude root,
     size_t rank,
@@ -108,14 +108,14 @@ static MuonType *extrusion_walk(
 
   Attitude attitude = type_continue((Attitude) {}, root);
   do {
-    Attitude next = extrusion_at(attitude, type_cursor(attitude)->i++);
+    Attitude next = adjustment_at(attitude, type_cursor(attitude)->i++);
     if (!attitude_isnull(next)) {
-      if (extrusion_result(inductor, next, rank) == NULL)
+      if (adjustment_result(inductor, next, rank) == NULL)
         attitude = type_continue(attitude, next);
       continue;
     }
 
-    // Each type in this one is extruded, so rebuild it with each result
+    // Each type in this one is adjusted, so rebuild it with each result
     MuonType *result;
     switch ON_ABSTRACT_TYPE(attitude.type) {
       case IS_CONCRETE_TYPE(MuonCoreType *core_type) {
@@ -131,7 +131,7 @@ static MuonType *extrusion_walk(
           MuonType *argument = core_type->argv[member.i];
           _Bool charge = attitude.charge ^ member.variance;
           Attitude next = {argument, charge};
-          argument = extrusion_result(inductor, next, rank);
+          argument = adjustment_result(inductor, next, rank);
 
           allocation->argv[member.i] = argument;
         }
@@ -169,7 +169,7 @@ static MuonType *extrusion_walk(
 
         for (size_t i = 0; i < join_type->argc; i++) {
           Attitude argument = {join_type->argv[i], attitude.charge};
-          object->argv[i] = extrusion_result(inductor, argument, rank);
+          object->argv[i] = adjustment_result(inductor, argument, rank);
         }
 
         MuonJoinType *join_result;
@@ -186,7 +186,7 @@ static MuonType *extrusion_walk(
 
         for (size_t i = 0; i < meet_type->argc; i++) {
           Attitude argument = {meet_type->argv[i], attitude.charge};
-          object->argv[i] = extrusion_result(inductor, argument, rank);
+          object->argv[i] = adjustment_result(inductor, argument, rank);
         }
 
         MuonMeetType *meet_result;
@@ -206,14 +206,14 @@ static MuonType *extrusion_walk(
         for (size_t i = 0; i < scheme_type->argc; i++) {
           MuonBinder binder = scheme_type->argv[i];
           Attitude join = {binder.join, attitude.charge};
-          binder.join = extrusion_result(inductor, join, rank);
+          binder.join = adjustment_result(inductor, join, rank);
           Attitude meet = {binder.meet, !attitude.charge};
-          binder.meet = extrusion_result(inductor, meet, rank);
+          binder.meet = adjustment_result(inductor, meet, rank);
           object->argv[i] = binder;
         }
 
         Attitude matter = {scheme_type->matter, attitude.charge};
-        object->matter = extrusion_result(inductor, matter, rank);
+        object->matter = adjustment_result(inductor, matter, rank);
 
         MuonSchemeType *scheme_result;
         if ((scheme_result = scheme_type_activate(object)) == NULL)
@@ -228,7 +228,7 @@ static MuonType *extrusion_walk(
           skolem_type->meet, skolem_type->join
         }[attitude.charge];
         Attitude next = {argument, attitude.charge};
-        result = extrusion_result(inductor, next, rank);
+        result = adjustment_result(inductor, next, rank);
         break;
       }
 
@@ -238,14 +238,14 @@ static MuonType *extrusion_walk(
     }
 
     if (attitude.type->tag != MUON_INSTANCE_TYPE)
-      if (extrusion_edge(inductor, attitude, result) == NULL)
+      if (adjustment_edge(inductor, attitude, result) == NULL)
         goto except;
 
     attitude = type_return(next = attitude);
     series_push(is_implicit_type(next.type) ? pending : series, next, result);
   } while (!attitude_isnull(attitude));
 
-  return extrusion_result(inductor, root, rank);
+  return adjustment_result(inductor, root, rank);
 
 except:
   while (!attitude_isnull(attitude = type_return(attitude)))
@@ -253,20 +253,20 @@ except:
   return NULL;
 }
 
-MuonType *extrude(
+MuonType *adjust(
     Inductor *inductor, MuonType *type, size_t rank, _Bool charge) {
   Attitude root = {type, charge};
 
   MuonType *result;
-  if ((result = extrusion_result(inductor, root, rank)) != NULL)
+  if ((result = adjustment_result(inductor, root, rank)) != NULL)
     return result;
 
-  // Each attitude extruded so far, linked through its series, with its result,
-  // and each implicit type among them whose bounds aren't extruded yet
+  // Each attitude adjusted so far, linked through its series, with its result,
+  // and each implicit type among them whose bounds aren't adjusted yet
   Attitude complete = {};
   Attitude implicit = {};
 
-  if ((result = extrusion_walk(inductor, root, rank, &complete, &implicit))
+  if ((result = adjustment_walk(inductor, root, rank, &complete, &implicit))
       == NULL)
     goto except;
 
@@ -277,7 +277,7 @@ MuonType *extrude(
     series_push(&complete, item, copy);
 
     // Each concrete bound the implicit type has on the side of its charge
-    // moves into its copy, extruded. The copy has no other edge yet, so
+    // moves into its copy, adjusted. The copy has no other edge yet, so
     // nothing follows from these edges, and they're inserted directly.
     RuleIterator it = rule_iterator(inductor, item);
     const Rule *rule;
@@ -288,24 +288,25 @@ MuonType *extrude(
         continue;
 
       Attitude vertex = {next, item.charge};
-      if ((next = extrusion_result(inductor, vertex, rank)) == NULL) {
-        if ((next = extrusion_walk(inductor, vertex, rank, &complete, &implicit))
+      if ((next = adjustment_result(inductor, vertex, rank)) == NULL) {
+        if ((next = adjustment_walk(
+                 inductor, vertex, rank, &complete, &implicit))
             == NULL)
           goto except;
       }
 
-      // An explicit type must extrude to an explicit type
+      // An explicit type must adjust to an explicit type
       assert(!is_implicit_type(next));
 
       vertex = (Attitude) {next, item.charge};
-      if (extrusion_edge(inductor, vertex, copy) == NULL)
+      if (adjustment_edge(inductor, vertex, copy) == NULL)
         goto except;
     }
   }
 
-  // Enter each extrusion into the inductor
+  // Enter each adjustment into the inductor
   while (!attitude_isnull(item = series_pop(&complete, &copy)))
-    if (extrusion_record(inductor, item, rank, copy) == NULL)
+    if (adjustment_record(inductor, item, rank, copy) == NULL)
       goto except;
   return result;
 

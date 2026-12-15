@@ -1,7 +1,7 @@
 #include "coerce.h"
 
+#include "adjust.h"
 #include "common.h"
-#include "extrude.h"
 #include "scheme.h"
 
 #include <assert.h>
@@ -19,10 +19,10 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   // higher ranked type, which we don't support at the moment
   assert(target->tag != MUON_SCHEME_TYPE);
 
-  if ((source = extrude(inductor, source, intake_rank(target), 0)) == NULL)
+  if ((source = adjust(inductor, source, intake_rank(target), 0)) == NULL)
     return -1;
 
-  if ((target = extrude(inductor, target, intake_rank(source), 1)) == NULL)
+  if ((target = adjust(inductor, target, intake_rank(source), 1)) == NULL)
     return -1;
 
   if (source == target)
@@ -84,7 +84,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   if (is_implicit_type(source) && is_implicit_type(target)) {
-    // Ensure that source and target have been extruded
+    // Ensure that source and target have been adjusted
     assert(source->rank == target->rank);
 
     if ((rule_insert(inductor, source, target)) == NULL)
@@ -101,7 +101,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (a == target)
         continue;
 
-      // Skip a if ⟨a ⇒ source⟩ is an extrusion rule
+      // Skip a if ⟨a ⇒ source⟩ is an adjustment rule
       if (is_implicit_type(a) && a->rank != source->rank)
         continue;
 
@@ -120,7 +120,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (b == source)
         continue;
 
-      // Skip b if ⟨target ⇒ b⟩ is an extrusion rule
+      // Skip b if ⟨target ⇒ b⟩ is an adjustment rule
       if (is_implicit_type(b) && b->rank != target->rank)
         continue;
 
@@ -138,7 +138,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         if (a == b)
           continue;
 
-        // Skip a if ⟨a ⇒ source⟩ is an extrusion rule
+        // Skip a if ⟨a ⇒ source⟩ is an adjustment rule
         if (is_implicit_type(a) && a->rank != source->rank)
           continue;
 

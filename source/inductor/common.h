@@ -53,17 +53,17 @@ struct Inductor {
   size_t rule_volume;
   Rule *edge;
 
-  /// Each extrusion made so far, by the type it was extruded from (its root),
-  /// the rank it was extruded to, and the charge of the position it's in. It's
+  /// Each adjustment made so far, by the type it was adjusted from (its root),
+  /// the rank it was adjusted to, and the charge of the position it's in. It's
   /// searched linearly.
-  size_t extrusion_length;
-  size_t extrusion_volume;
-  struct Extrusion {
+  size_t adjustment_length;
+  size_t adjustment_volume;
+  struct Adjustment {
     MuonType *root;
     size_t rank;
     _Bool charge;
     MuonType *result;
-  } *extrusion;
+  } *adjustment;
 
   /// Each source ⇒ target still to be coerced, with the node that's its reason,
   /// in a stack
@@ -99,7 +99,7 @@ struct Inductor {
    *    where its insides aren't visible.
    *
    * So no comparison happens at a rank that can see inside something it
-   * shouldn't, and the scope of each rank a type is extruded to is on a chain
+   * shouldn't, and the scope of each rank a type is adjusted to is on a chain
    * with the type's own scope. Types from sibling scopes can meet, but only at
    * a common ancestor.
    */

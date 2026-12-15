@@ -23,7 +23,7 @@ Not built yet:
 - M <: P (a cast to a scheme), P <: P, and existentials.
 - Syntax for bounds, the sign check against recursive bounds, and decay
   through cycles of bare siblings.
-- Coercion witnesses (generalize, decay, and those extrusion records) and an
+- Coercion witnesses (generalize, decay, and those adjustment records) and an
   opening table of its own. `reductor/coercion.c` isn't built.
 - The reductor, which needs a wholesale rewrite.
 - More than one variable per binder: the detector would announce each
@@ -51,21 +51,21 @@ cursors are never used.
 Schemes are only ever opened from the outside in: every way into a scheme's
 matter that compares it with something (a ∀ expression, instantiation, M <: P,
 P <: P) opens the scheme first, and by then its nested schemes are closed.
-`extrude` and `scheme_open` pass through a scheme's matter without opening it,
+`adjust` and `scheme_open` pass through a scheme's matter without opening it,
 but never compare what they pass through. A finished sign is closed, opening a
-closed scheme gives a closed result, and extrusion never creates or removes
+closed scheme gives a closed result, and adjustment never creates or removes
 bound types. So closedness is asserted, not checked.
 
 ## Validity of a ∀ expression
 
 The body is inferred one rank up, against the sign opened with skolem types at
 that rank. A skolem type meeting an implicit type at its own rank is an edge;
-meeting one below it, it's extruded and decays; meeting a concrete type, it
+meeting one below it, it's adjusted and decays; meeting a concrete type, it
 decays. The validity cases fall out without checks:
 
 - `∀(u: u -> u) lambda x = 1`: `Integer <: ρ_u` decays to `Integer <: ⊥`, an
   error.
-- `∀(u: u -> *) lambda x = x`: `ρ_u` reaches the hole at `r`, is extruded and
+- `∀(u: u -> *) lambda x = x`: `ρ_u` reaches the hole at `r`, is adjusted and
   decays to `⊤`. The hole is `⊤`, which mentions no `u`.
 - `∀(u: u -> u) g`, `g` monomorphic: `g`'s implicit types are at `<= r`, so
   `ρ_u` decays when it meets them, an error.
@@ -119,11 +119,11 @@ siblings decays to the same type, the meet (or join) of the cycle's other
 bounds. So the walk through bare siblings is one step, memoized only at its
 root, and the result doesn't depend on where the decay started.
 
-A sibling under a constructor decays by ordinary extrusion. Those references
+A sibling under a constructor decays by ordinary adjustment. Those references
 are acyclic, and a skolem type from an enclosing opening can't mention this
 opening's, so decay terminates and the single memo needs no context.
 
-Only extrusion needs the walk. When a skolem type meets a concrete type in
+Only adjustment needs the walk. When a skolem type meets a concrete type in
 `type_restrain`, it decays one step to its bound, and the edge memo stops the
 cycle there. A skolem type keeps its bounds as written: replacing them with the
 decayed ones would lose `ρ_a <: ρ_b`.
@@ -143,10 +143,10 @@ witness is the node's `ρ` vector from the opening table. It's the mirror of
 and a type application.
 
 **Decay** is the coercion from a skolem type to its bound, the counterpart of
-what extrusion does to it: a `ρ_b` that reaches a monomorphic `γ` goes along
+what adjustment does to it: a `ρ_b` that reaches a monomorphic `γ` goes along
 `ρ_b ⇒ ⊤ ⇒ γ`. The mirror, `⊥ ⇒ ρ`, never carries a value.
 
-Extrusion records a structural witness for each edge it inserts: a variance
+Adjustment records a structural witness for each edge it inserts: a variance
 coercion over a core type's members, and for a scheme a P <: P witness,
 
 ```

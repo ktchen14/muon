@@ -7,7 +7,7 @@
  * @brief Coerce @a source to @a target for the @a reason
  *
  * Each coercion that follows from it is made as well. A type that moves into
- * an implicit type or an instantiation site of a lower rank is extruded to that
+ * an implicit type or an instantiation site of a lower rank is adjusted to that
  * rank first.
  *
  * @return 0 on success; otherwise -1

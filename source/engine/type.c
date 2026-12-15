@@ -124,7 +124,7 @@ MuonInstanceType *muon_instance_type(
   assert(matter->engine == engine);
   assert(matter->rise == 0);
 
-  // Extrusion only ever lowers its rank from its site
+  // Adjustment only ever lowers its rank from its site
   assert(rank <= site);
 
   // Each instantiation site is distinct, so this isn't interned

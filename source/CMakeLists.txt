@@ -13,7 +13,7 @@ target_link_libraries(muon PUBLIC muon-scan)
 target_sources(muon PRIVATE
   inductor/assess.c
   inductor/common.c
-  inductor/extrude.c
+  inductor/adjust.c
   inductor/coerce.c
   inductor/node.c
   inductor/scheme.c
