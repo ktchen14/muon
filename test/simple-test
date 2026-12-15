@@ -13,12 +13,12 @@ invoke-test() {
   "$1" <<< "$script" > result/stdout 2> result/stderr || true
 
   stdout="${stdout##+([[:space:]])}" stdout="${stdout%%+([[:space:]])}"
-  args=(-u -L "(stdout)" -L "(expected stdout)")
-  [ -n "$stdout" ] && diff "${args[@]}" result/stdout <(echo "$stdout")
+  args=(-L "(stdout)" -L "(expected stdout)")
+  diff -u "${args[@]}" result/stdout <(echo "$stdout")
 
   stderr="${stderr##+([[:space:]])}" stderr="${stderr%%+([[:space:]])}"
-  args=(-u -L "(stderr)" -L "(expected stderr)")
-  [ -n "$stderr" ] && diff "${args[@]}" result/stderr <(echo "$stderr")
+  args=(-L "(stderr)" -L "(expected stderr)")
+  diff -u "${args[@]}" result/stderr <(echo "$stderr")
 }
 
 while IFS= read -r string; do

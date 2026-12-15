@@ -136,7 +136,7 @@ static void yyerror(YYLTYPE *yylloc, Scan *scan, char const *s);
 %%
 
 script: script_argv[argv] { // {{{1
-  size_t argc = node_series(&$argv->as_node)->n;
+  size_t argc = $argv != NULL ? node_series(&$argv->as_node)->n : 0;
   struct MuonScript *result;
   if ((result = script_allocate(scan->engine, argc)) == NULL)
     YYNOMEM;
