@@ -159,6 +159,9 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
       }
 
       case MUON_IMPLICIT_TYPE: {
+        // TODO: Revisit the shape of adjustment. A link across ranks between
+        // implicit types is sound so long as the closure is kept, so this
+        // copy adds nothing: the type could link to its target directly.
         series = &adjuster->implicit;
 
         MuonImplicitType *type;
@@ -292,21 +295,22 @@ MuonType *adjust(
 
     series_push(&adjuster.complete, item, result);
 
-    // Each concrete bound the implicit type has on the side of its charge
-    // moves into its copy, adjusted. The copy has no other edge yet, so
-    // nothing follows from these edges, and they're inserted directly.
+    // Each bound the implicit type has on the side of its charge moves into
+    // its copy. A concrete bound is adjusted, and an implicit one is linked
+    // as it is, across ranks, so each bound that reaches it later reaches the
+    // copy too. The copy has no other edge yet, so nothing follows from these
+    // edges, and they're inserted directly.
     auto it = rule_iterator(inductor, item);
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       Attitude next = {rule->vertex[item.charge], item.charge};
 
-      if (is_implicit_type(next.type))
-        continue;
+      if (!is_implicit_type(next.type)) {
+        if ((next.type = adjust_step(&adjuster, next)) == NULL)
+          goto except;
 
-      if ((next.type = adjust_step(&adjuster, next)) == NULL)
-        goto except;
-
-      // An explicit type must adjust to an explicit type
-      assert(!is_implicit_type(next.type));
+        // An explicit type must adjust to an explicit type
+        assert(!is_implicit_type(next.type));
+      }
 
       if (adjustment_edge(&adjuster, next, result) == NULL)
         goto except;

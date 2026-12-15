@@ -111,6 +111,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (b == source)
         continue;
 
+      // TODO: This breaks the closure. An implicit type that becomes a
+      // predecessor of target after target is adjusted never reaches its
+      // copy b, so a bound that later reaches it never moves into b. It
+      // should link to b across ranks instead, and an explicit predecessor
+      // should be coerced into b so that it's adjusted.
+
       // Skip b if ⟨target ⇒ b⟩ is an adjustment rule
       if (is_implicit_type(b) && b->rank != target->rank)
         continue;
