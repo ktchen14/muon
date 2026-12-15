@@ -1,0 +1,410 @@
+=== Higher Order
+
+apply = lambda f = lambda x = f x
+y = apply (lambda x = x) 1
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = apply) ∷ (Integer → Integer) → Integer → Integer
+    LambdaExpr ∷ (Integer → Integer) → Integer → Integer
+      VariableView(name = f) ∷ Integer → Integer
+      LambdaExpr ∷ Integer → Integer
+        VariableView(name = x) ∷ Integer
+        InvokeExpr ∷ Integer
+          NameExpr(name = f) ∷ Integer → Integer
+          NameExpr(name = x) ∷ Integer
+  DefineStmt(name = y) ∷ Integer
+    InvokeExpr ∷ Integer
+      InvokeExpr ∷ Integer → Integer
+        NameExpr(name = apply) ∷ (Integer → Integer) → Integer → Integer
+        LambdaExpr ∷ Integer → Integer
+          VariableView(name = x) ∷ Integer
+          NameExpr(name = x) ∷ Integer
+      IntegerExpr(data = 1) ∷ Integer
+
+=== Mixed Vector
+
+x = [1, true]
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = x) ∷ [Integer ⊔ Boolean]
+    VectorExpr ∷ [Integer ⊔ Boolean]
+      IntegerExpr(data = 1) ∷ Integer
+      BooleanExpr(data = true) ∷ Boolean
+
+=== Monomorphic Use
+
+id = lambda x = x
+a = is_integer (id 1)
+b = is_boolean (id true)
+
+--- Stderr
+
+Type mismatch. Expected Integer but got Boolean
+
+=== Nested Scheme Hole Decays
+
+f = ∀(u: u -> *) lambda x = (∀(v: v -> *) lambda y = y) x
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = f) ∷ ∀(u | u → ⊤)
+    SchemeExpr ∷ ∀(u | u → ⊤)
+      SchemeSign ∷ ∀(u | u → ⊤)
+        SchemeMember(name = u) ∷ u
+        LambdaSign ∷ u → ⊤
+          NameSign(name = u) ∷ u
+          ImplicitSign ∷ ⊤
+      LambdaExpr ∷ u → ⊤
+        VariableView(name = x) ∷ u
+        InvokeExpr ∷ ⊤
+          SchemeExpr ∷ ∀(v | v → ⊤)
+            SchemeSign ∷ ∀(v | v → ⊤)
+              SchemeMember(name = v) ∷ v
+              LambdaSign ∷ v → ⊤
+                NameSign(name = v) ∷ v
+                ImplicitSign ∷ ⊤
+            LambdaExpr ∷ v → v
+              VariableView(name = y) ∷ v
+              NameExpr(name = y) ∷ v
+          NameExpr(name = x) ∷ u
+
+=== Nested Scheme Hole Keeps Outer Variable
+
+f = ∀(u: u -> u) lambda x = (∀(v: v -> *) lambda y = x) 1
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = f) ∷ ∀(u | u → u)
+    SchemeExpr ∷ ∀(u | u → u)
+      SchemeSign ∷ ∀(u | u → u)
+        SchemeMember(name = u) ∷ u
+        LambdaSign ∷ u → u
+          NameSign(name = u) ∷ u
+          NameSign(name = u) ∷ u
+      LambdaExpr ∷ u → u
+        VariableView(name = x) ∷ u
+        InvokeExpr ∷ u
+          SchemeExpr ∷ ∀(v | v → u)
+            SchemeSign ∷ ∀(v | v → u)
+              SchemeMember(name = v) ∷ v
+              LambdaSign ∷ v → u
+                NameSign(name = v) ∷ v
+                ImplicitSign ∷ u
+            LambdaExpr ∷ v → u
+              VariableView(name = y) ∷ v
+              NameExpr(name = x) ∷ u
+          IntegerExpr(data = 1) ∷ Integer
+
+=== Nested Scheme Mentions Outer Variable
+
+f = ∀(u: u -> *) lambda x = ∀(v: v -> u) lambda y = x
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = f) ∷ ∀(u | u → ∀(v | v → ⊤))
+    SchemeExpr ∷ ∀(u | u → ∀(v | v → ⊤))
+      SchemeSign ∷ ∀(u | u → ∀(v | v → ⊤))
+        SchemeMember(name = u) ∷ u
+        LambdaSign ∷ u → ∀(v | v → ⊤)
+          NameSign(name = u) ∷ u
+          ImplicitSign ∷ ∀(v | v → ⊤)
+      LambdaExpr ∷ u → ∀(v | v → u)
+        VariableView(name = x) ∷ u
+        SchemeExpr ∷ ∀(v | v → u)
+          SchemeSign ∷ ∀(v | v → u)
+            SchemeMember(name = v) ∷ v
+            LambdaSign ∷ v → u
+              NameSign(name = v) ∷ v
+              NameSign(name = u) ∷ u
+          LambdaExpr ∷ v → u
+            VariableView(name = y) ∷ v
+            NameExpr(name = x) ∷ u
+
+=== Nested Scheme Shadows
+
+f = ∀(u: u -> *) lambda x = ∀(u: u -> u) lambda y = y
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = f) ∷ ∀(u | u → ∀(u | u → u))
+    SchemeExpr ∷ ∀(u | u → ∀(u | u → u))
+      SchemeSign ∷ ∀(u | u → ∀(u | u → u))
+        SchemeMember(name = u) ∷ u
+        LambdaSign ∷ u → ∀(u | u → u)
+          NameSign(name = u) ∷ u
+          ImplicitSign ∷ ∀(u | u → u)
+      LambdaExpr ∷ u → ∀(u | u → u)
+        VariableView(name = x) ∷ u
+        SchemeExpr ∷ ∀(u | u → u)
+          SchemeSign ∷ ∀(u | u → u)
+            SchemeMember(name = u) ∷ u
+            LambdaSign ∷ u → u
+              NameSign(name = u) ∷ u
+              NameSign(name = u) ∷ u
+          LambdaExpr ∷ u → u
+            VariableView(name = y) ∷ u
+            NameExpr(name = y) ∷ u
+
+=== Polymorphic Instances
+
+id = ∀(t: t -> t) lambda x = x
+a = id 1
+b = id true
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = id) ∷ ∀(t | t → t)
+    SchemeExpr ∷ ∀(t | t → t)
+      SchemeSign ∷ ∀(t | t → t)
+        SchemeMember(name = t) ∷ t
+        LambdaSign ∷ t → t
+          NameSign(name = t) ∷ t
+          NameSign(name = t) ∷ t
+      LambdaExpr ∷ t → t
+        VariableView(name = x) ∷ t
+        NameExpr(name = x) ∷ t
+  DefineStmt(name = a) ∷ Integer
+    InvokeExpr ∷ Integer
+      NameExpr(name = id) ∷ ∀(t | t → t)
+      IntegerExpr(data = 1) ∷ Integer
+  DefineStmt(name = b) ∷ Boolean
+    InvokeExpr ∷ Boolean
+      NameExpr(name = id) ∷ ∀(t | t → t)
+      BooleanExpr(data = true) ∷ Boolean
+
+=== Record View
+
+f = lambda (a = x, b = y) = x
+z = f (a = 1, b = true)
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = f) ∷ (a: Integer, b: Boolean) → Integer
+    LambdaExpr ∷ (a: Integer, b: Boolean) → Integer
+      RecordView ∷ (a: Integer, b: Boolean)
+        ViewMember(name = a) ∷ Integer
+          VariableView(name = x) ∷ Integer
+        ViewMember(name = b) ∷ Boolean
+          VariableView(name = y) ∷ Boolean
+      NameExpr(name = x) ∷ Integer
+  DefineStmt(name = z) ∷ Integer
+    InvokeExpr ∷ Integer
+      NameExpr(name = f) ∷ (a: Integer, b: Boolean) → Integer
+      RecordExpr ∷ (a: Integer, b: Boolean)
+        ExprMember(name = a) ∷ Integer
+          IntegerExpr(data = 1) ∷ Integer
+        ExprMember(name = b) ∷ Boolean
+          BooleanExpr(data = true) ∷ Boolean
+
+=== Scheme Calls Scheme
+
+id = ∀(t: t -> t) lambda x = x
+f = ∀(u: u -> (foo: u)) lambda x = (foo = id x)
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = id) ∷ ∀(t | t → t)
+    SchemeExpr ∷ ∀(t | t → t)
+      SchemeSign ∷ ∀(t | t → t)
+        SchemeMember(name = t) ∷ t
+        LambdaSign ∷ t → t
+          NameSign(name = t) ∷ t
+          NameSign(name = t) ∷ t
+      LambdaExpr ∷ t → t
+        VariableView(name = x) ∷ t
+        NameExpr(name = x) ∷ t
+  DefineStmt(name = f) ∷ ∀(u | u → (foo: u))
+    SchemeExpr ∷ ∀(u | u → (foo: u))
+      SchemeSign ∷ ∀(u | u → (foo: u))
+        SchemeMember(name = u) ∷ u
+        LambdaSign ∷ u → (foo: u)
+          NameSign(name = u) ∷ u
+          RecordSign ∷ (foo: u)
+            SignMember(name = foo) ∷ u
+              NameSign(name = u) ∷ u
+      LambdaExpr ∷ u → (foo: u)
+        VariableView(name = x) ∷ u
+        RecordExpr ∷ (foo: u)
+          ExprMember(name = foo) ∷ u
+            InvokeExpr ∷ u
+              NameExpr(name = id) ∷ ∀(t | t → t)
+              NameExpr(name = x) ∷ u
+
+=== Scheme Hole Hides Scheme Variable
+
+f = ∀(u: u -> *) lambda x = x
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = f) ∷ ∀(u | u → ⊤)
+    SchemeExpr ∷ ∀(u | u → ⊤)
+      SchemeSign ∷ ∀(u | u → ⊤)
+        SchemeMember(name = u) ∷ u
+        LambdaSign ∷ u → ⊤
+          NameSign(name = u) ∷ u
+          ImplicitSign ∷ ⊤
+      LambdaExpr ∷ u → u
+        VariableView(name = x) ∷ u
+        NameExpr(name = x) ∷ u
+
+=== Scheme Hole Instance Decays
+
+id = ∀(t: t -> t) lambda x = x
+f = ∀(u: u -> *) lambda x = id x
+
+--- Stdout
+
+# Fails: the hole solves to ⊥ instead of ⊤
+Script ∷ Integer
+  DefineStmt(name = id) ∷ ∀(t | t → t)
+    SchemeExpr ∷ ∀(t | t → t)
+      SchemeSign ∷ ∀(t | t → t)
+        SchemeMember(name = t) ∷ t
+        LambdaSign ∷ t → t
+          NameSign(name = t) ∷ t
+          NameSign(name = t) ∷ t
+      LambdaExpr ∷ t → t
+        VariableView(name = x) ∷ t
+        NameExpr(name = x) ∷ t
+  DefineStmt(name = f) ∷ ∀(u | u → ⊥)
+    SchemeExpr ∷ ∀(u | u → ⊥)
+      SchemeSign ∷ ∀(u | u → ⊥)
+        SchemeMember(name = u) ∷ u
+        LambdaSign ∷ u → ⊥
+          NameSign(name = u) ∷ u
+          ImplicitSign ∷ ⊥
+      LambdaExpr ∷ u → u
+        VariableView(name = x) ∷ u
+        InvokeExpr ∷ u
+          NameExpr(name = id) ∷ ∀(t | t → t)
+          NameExpr(name = x) ∷ u
+
+=== Scheme Hole Join Decays
+
+f = ∀(u: u -> *) lambda x = [x, 1]
+
+--- Stdout
+
+# Fails: the hole solves to [Integer] instead of [⊤]
+Script ∷ Integer
+  DefineStmt(name = f) ∷ ∀(u | u → [Integer])
+    SchemeExpr ∷ ∀(u | u → [Integer])
+      SchemeSign ∷ ∀(u | u → [Integer])
+        SchemeMember(name = u) ∷ u
+        LambdaSign ∷ u → [Integer]
+          NameSign(name = u) ∷ u
+          ImplicitSign ∷ [Integer]
+      LambdaExpr ∷ u → [Integer ⊔ u]
+        VariableView(name = x) ∷ u
+        VectorExpr ∷ [Integer ⊔ u]
+          NameExpr(name = x) ∷ u
+          IntegerExpr(data = 1) ∷ Integer
+
+=== Scheme Hole Record Member Decays
+
+f = ∀(u: u -> (a: *)) lambda x = (a = x)
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = f) ∷ ∀(u | u → (a: ⊤))
+    SchemeExpr ∷ ∀(u | u → (a: ⊤))
+      SchemeSign ∷ ∀(u | u → (a: ⊤))
+        SchemeMember(name = u) ∷ u
+        LambdaSign ∷ u → (a: ⊤)
+          NameSign(name = u) ∷ u
+          RecordSign ∷ (a: ⊤)
+            SignMember(name = a) ∷ ⊤
+              ImplicitSign ∷ ⊤
+      LambdaExpr ∷ u → (a: u)
+        VariableView(name = x) ∷ u
+        RecordExpr ∷ (a: u)
+          ExprMember(name = a) ∷ u
+            NameExpr(name = x) ∷ u
+
+=== Scheme Hole Vector Element Decays
+
+f = ∀(u: u -> [*]) lambda x = [x]
+
+--- Stdout
+
+# Fails: the hole solves to ⊥ instead of ⊤
+Script ∷ Integer
+  DefineStmt(name = f) ∷ ∀(u | u → [⊥])
+    SchemeExpr ∷ ∀(u | u → [⊥])
+      SchemeSign ∷ ∀(u | u → [⊥])
+        SchemeMember(name = u) ∷ u
+        LambdaSign ∷ u → [⊥]
+          NameSign(name = u) ∷ u
+          VectorSign ∷ [⊥]
+            ImplicitSign ∷ ⊥
+      LambdaExpr ∷ u → [u]
+        VariableView(name = x) ∷ u
+        VectorExpr ∷ [u]
+          NameExpr(name = x) ∷ u
+
+=== Scheme Rejects Concrete Bound
+
+f = ∀(u: u -> u) lambda x = 1
+
+--- Stderr
+
+Type mismatch. Expected ⊥ but got Integer
+
+=== Scheme Rejects Retroactive Generalization
+
+g = lambda x = x
+h = ∀(u: u -> u) g
+
+--- Stderr
+
+Type mismatch. Expected ⊥ but got ⊤
+
+=== Scheme With Hole
+
+g = ∀(u: u -> *) lambda x = (a = 1, b = x)
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = g) ∷ ∀(u | u → (a: Integer, b: ⊤))
+    SchemeExpr ∷ ∀(u | u → (a: Integer, b: ⊤))
+      SchemeSign ∷ ∀(u | u → (a: Integer, b: ⊤))
+        SchemeMember(name = u) ∷ u
+        LambdaSign ∷ u → (a: Integer, b: ⊤)
+          NameSign(name = u) ∷ u
+          ImplicitSign ∷ (a: Integer, b: ⊤)
+      LambdaExpr ∷ u → (a: Integer, b: u)
+        VariableView(name = x) ∷ u
+        RecordExpr ∷ (a: Integer, b: u)
+          ExprMember(name = a) ∷ Integer
+            IntegerExpr(data = 1) ∷ Integer
+          ExprMember(name = b) ∷ u
+            NameExpr(name = x) ∷ u
+
+=== Standard Scheme
+
+e = is_integer (list_head [1])
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = e) ∷ Boolean
+    InvokeExpr ∷ Boolean
+      NameExpr(name = is_integer) ∷ Integer → Boolean
+      InvokeExpr ∷ Integer
+        NameExpr(name = list_head) ∷ ∀(t | [t] → t)
+        VectorExpr ∷ [Integer]
+          IntegerExpr(data = 1) ∷ Integer

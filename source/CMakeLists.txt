@@ -37,8 +37,10 @@ if(PROJECT_IS_TOP_LEVEL)
   )
   set_tests_properties(inductor-test PROPERTIES FIXTURES_SETUP inductor-test)
 
-  add_test(NAME inductor-expr COMMAND
-    simple-test $<TARGET_FILE:inductor-test> "${CMAKE_CURRENT_SOURCE_DIR}/inductor/test/expr.test"
-  )
-  set_tests_properties(inductor-expr PROPERTIES FIXTURES_REQUIRED inductor-test)
+  foreach(name IN ITEMS expr hard)
+    add_test(NAME inductor-${name} COMMAND
+      simple-test $<TARGET_FILE:inductor-test> "${CMAKE_CURRENT_SOURCE_DIR}/inductor/test/${name}.test"
+    )
+    set_tests_properties(inductor-${name} PROPERTIES FIXTURES_REQUIRED inductor-test)
+  endforeach()
 endif()
