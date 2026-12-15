@@ -33,4 +33,11 @@ if(PROJECT_IS_TOP_LEVEL)
     simple-test $<TARGET_FILE:scan-test> "${CMAKE_CURRENT_SOURCE_DIR}/syntax.test"
   )
   set_tests_properties(scan-syntax PROPERTIES FIXTURES_REQUIRED scan-test)
+
+  foreach(name IN ITEMS stmt sign)
+    add_test(NAME scan-${name} COMMAND
+      simple-test $<TARGET_FILE:scan-test> "${CMAKE_CURRENT_SOURCE_DIR}/test/${name}.test"
+    )
+    set_tests_properties(scan-${name} PROPERTIES FIXTURES_REQUIRED scan-test)
+  endforeach()
 endif()

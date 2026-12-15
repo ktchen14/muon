@@ -1,0 +1,42 @@
+=== Define Stmt
+
+result = 42
+
+--- Stdout
+
+Script
+  DefineStmt(name = result)
+    IntegerExpr(data = 42)
+
+--- Stderr
+
+[0 + 6]: NAME
+[7 + 1]: '='
+[9 + 2]: INTEGER_LITERAL(integer = 42)
+[11 + 1]: '\n'
+[12 + 1]: end of file
+
+=== Define Stmt (multiple)
+
+foo = 42
+bar = true
+
+--- Stdout
+
+Script
+  DefineStmt(name = foo)
+    IntegerExpr(data = 42)
+  DefineStmt(name = bar)
+    BooleanExpr(data = true)
+
+--- Stderr
+
+[0 + 3]: NAME
+[4 + 1]: '='
+[6 + 2]: INTEGER_LITERAL(integer = 42)
+[8 + 1]: '\n'
+[9 + 3]: NAME
+[13 + 1]: '='
+[15 + 4]: BOOLEAN_LITERAL(boolean = true)
+[19 + 1]: '\n'
+[20 + 1]: end of file
