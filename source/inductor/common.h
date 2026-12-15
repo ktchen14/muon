@@ -17,7 +17,7 @@ typedef struct Inductor Inductor;
 
 typedef enum {
   NORMAL_RULE,
-  INDIRECT_RULE, // remove this (add this to a different layer of the graph)
+  INDIRECT_RULE,
 } RuleTag;
 
 /// An edge ⟨source ⇒ target⟩ in the type graph, i.e. source <: target
