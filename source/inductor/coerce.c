@@ -36,9 +36,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       return -1;
 
     // Handle each τ | ∃⟨τ ⇒ source⟩
-    RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
-    const Rule *rule;
-    while ((rule = rule_next(&it)) != NULL) {
+    auto it = rule_iterator(inductor, (Attitude) {source, 0});
+    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       MuonType *next = rule->source;
 
       // If τ is an implicit type with the same rank as source
@@ -62,9 +61,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       return -1;
 
     // Handle each τ | ∃⟨target ⇒ τ⟩
-    RuleIterator it = rule_iterator(inductor, (Attitude) {target, 1});
-    const Rule *rule;
-    while ((rule = rule_next(&it)) != NULL) {
+    auto it = rule_iterator(inductor, (Attitude) {target, 1});
+    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       MuonType *next = rule->target;
 
       // If τ is an implicit type with the same rank as target
@@ -90,12 +88,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if ((rule_insert(inductor, source, target)) == NULL)
       return -1;
 
-    RuleIterator it, jt;
-    const Rule *a_rule, *b_rule;
-
     // Handle each a | ∃⟨a ⇒ source⟩
-    it = rule_iterator(inductor, (Attitude) {source, 0});
-    while ((a_rule = rule_next(&it)) != NULL) {
+    auto it = rule_iterator(inductor, (Attitude) {source, 0});
+    for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
       MuonType *a = a_rule->source;
 
       if (a == target)
@@ -113,8 +108,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     }
 
     // Handle each b | ∃⟨target ⇒ b⟩
-    jt = rule_iterator(inductor, (Attitude) {target, 1});
-    while ((b_rule = rule_next(&jt)) != NULL) {
+    auto jt = rule_iterator(inductor, (Attitude) {target, 1});
+    for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
       MuonType *b = b_rule->target;
 
       if (b == source)
@@ -131,8 +126,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         return -1;
 
       // Handle each a | ∃⟨a ⇒ source⟩
-      it = rule_iterator(inductor, (Attitude) {source, 0});
-      while ((a_rule = rule_next(&it)) != NULL) {
+      auto it = rule_iterator(inductor, (Attitude) {source, 0});
+      for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
         MuonType *a = a_rule->source;
 
         if (a == b)

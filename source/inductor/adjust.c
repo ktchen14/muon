@@ -83,15 +83,12 @@ static inline Attitude adjustment_at(Attitude origin, size_t i) {
   return type_at(origin, i);
 }
 
-/// Return the result of the @a type, at the @a charge, in the @a adjuster
-static MuonType *adjustment(
-    const Adjuster *adjuster, MuonType *type, _Bool charge) {
+/// Return the result of the @a attitude in the @a adjuster
+static MuonType *adjustment(const Adjuster *adjuster, Attitude attitude) {
   const Inductor *inductor = adjuster->inductor;
 
-  if (type->rank <= adjuster->rank)
-    return type;
-
-  Attitude attitude = {type, charge};
+  if (attitude.type->rank <= adjuster->rank)
+    return attitude.type;
 
   MuonType *result;
   if ((result = type_series(attitude)->result) != NULL)
@@ -99,9 +96,9 @@ static MuonType *adjustment(
 
   for (size_t i = 0; i < inductor->adjustment_length; i++) {
     struct Adjustment adjustment = inductor->adjustment[i];
-    if (adjustment.root != type)
+    if (adjustment.root != attitude.type)
       continue;
-    if (adjustment.charge != charge)
+    if (adjustment.charge != attitude.charge)
       continue;
     if (adjustment.rank != adjuster->rank)
       continue;
@@ -121,14 +118,14 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
   MuonEngine *engine = adjuster->inductor->engine;
 
   MuonType *result;
-  if ((result = adjustment(adjuster, root.type, root.charge)) != NULL)
+  if ((result = adjustment(adjuster, root)) != NULL)
     return result;
 
   Attitude attitude = type_continue((Attitude) {}, root);
   do {
     Attitude next = adjustment_at(attitude, type_cursor(attitude)->i++);
     if (!attitude_isnull(next)) {
-      if (adjustment(adjuster, next.type, next.charge) == NULL)
+      if (adjustment(adjuster, next) == NULL)
         attitude = type_continue(attitude, next);
       continue;
     }
@@ -149,7 +146,7 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
 
           MuonType *argument = core_type->argv[member.i];
           _Bool charge = attitude.charge ^ member.variance;
-          argument = adjustment(adjuster, argument, charge);
+          argument = adjustment(adjuster, (Attitude) {argument, charge});
 
           object->argv[member.i] = argument;
         }
@@ -192,7 +189,8 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
 
         for (size_t i = 0; i < join_type->argc; i++) {
           MuonType *argument = join_type->argv[i];
-          object->argv[i] = adjustment(adjuster, argument, attitude.charge);
+          object->argv[i] = adjustment(
+              adjuster, (Attitude) {argument, attitude.charge});
         }
 
         MuonJoinType *join_result;
@@ -209,7 +207,8 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
 
         for (size_t i = 0; i < meet_type->argc; i++) {
           MuonType *argument = meet_type->argv[i];
-          object->argv[i] = adjustment(adjuster, argument, attitude.charge);
+          object->argv[i] = adjustment(
+              adjuster, (Attitude) {argument, attitude.charge});
         }
 
         MuonMeetType *meet_result;
@@ -228,13 +227,16 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         // bound is negative
         for (size_t i = 0; i < scheme_type->argc; i++) {
           MuonBinder argument = scheme_type->argv[i];
-          argument.join = adjustment(adjuster, argument.join, attitude.charge);
-          argument.meet = adjustment(adjuster, argument.meet, !attitude.charge);
+          argument.join = adjustment(
+              adjuster, (Attitude) {argument.join, attitude.charge});
+          argument.meet = adjustment(
+              adjuster, (Attitude) {argument.meet, !attitude.charge});
           object->argv[i] = argument;
         }
 
         MuonType *matter = scheme_type->matter;
-        object->matter = adjustment(adjuster, matter, attitude.charge);
+        object->matter = adjustment(
+            adjuster, (Attitude) {matter, attitude.charge});
 
         MuonSchemeType *scheme_result;
         if ((scheme_result = scheme_type_activate(object)) == NULL)
@@ -248,7 +250,7 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         MuonType *argument = (MuonType *[]) {
           skolem_type->meet, skolem_type->join
         }[attitude.charge];
-        result = adjustment(adjuster, argument, attitude.charge);
+        result = adjustment(adjuster, (Attitude) {argument, attitude.charge});
         break;
       }
 
@@ -265,7 +267,7 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
     series_push(series, next, result);
   } while (!attitude_isnull(attitude));
 
-  return adjustment(adjuster, root.type, root.charge);
+  return adjustment(adjuster, root);
 
 except:
   while (!attitude_isnull(attitude = type_return(attitude)))
@@ -276,47 +278,48 @@ except:
 MuonType *adjust(
     Inductor *inductor, MuonType *type, size_t rank, _Bool charge) {
   Adjuster adjuster = {.inductor = inductor, .rank = rank};
+
   Attitude root = {type, charge};
 
-  MuonType *result;
-  if ((result = adjust_step(&adjuster, root)) == NULL)
+  MuonType *root_result;
+  if ((root_result = adjust_step(&adjuster, root)) == NULL)
     goto except;
 
+  MuonType *result;
   Attitude item;
-  MuonType *copy;
-  while (!attitude_isnull(item = series_pop(&adjuster.implicit, &copy))) {
+  while (!attitude_isnull(item = series_pop(&adjuster.implicit, &result))) {
     assert(is_implicit_type(item.type));
-    series_push(&adjuster.complete, item, copy);
+
+    series_push(&adjuster.complete, item, result);
 
     // Each concrete bound the implicit type has on the side of its charge
     // moves into its copy, adjusted. The copy has no other edge yet, so
     // nothing follows from these edges, and they're inserted directly.
-    RuleIterator it = rule_iterator(inductor, item);
-    const Rule *rule;
-    while ((rule = rule_next(&it)) != NULL) {
-      MuonType *next = rule->vertex[item.charge];
+    auto it = rule_iterator(inductor, item);
+    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
+      Attitude next = {rule->vertex[item.charge], item.charge};
 
-      if (is_implicit_type(next))
+      if (is_implicit_type(next.type))
         continue;
 
-      Attitude vertex = {next, item.charge};
-      if ((next = adjust_step(&adjuster, vertex)) == NULL)
+      if ((next.type = adjust_step(&adjuster, next)) == NULL)
         goto except;
 
       // An explicit type must adjust to an explicit type
-      assert(!is_implicit_type(next));
+      assert(!is_implicit_type(next.type));
 
-      vertex.type = next;
-      if (adjustment_edge(&adjuster, vertex, copy) == NULL)
+      if (adjustment_edge(&adjuster, next, result) == NULL)
         goto except;
     }
   }
 
   // Record each adjustment into the inductor
-  while (!attitude_isnull(item = series_pop(&adjuster.complete, &copy)))
-    if (adjustment_record(&adjuster, item, copy) == NULL)
+  while (!attitude_isnull(item = series_pop(&adjuster.complete, &result))) {
+    if (adjustment_record(&adjuster, item, result) == NULL)
       goto except;
-  return result;
+  }
+
+  return root_result;
 
 except:
   while (!attitude_isnull(series_pop(&adjuster.complete, NULL)))
