@@ -48,9 +48,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         // Then just create ⟨τ ⇒ target⟩
         if (indirect_rule(inductor, next, target, source) == NULL)
           return -1;
-      }
-
-      if (coerce(inductor, next, target) == -1)
+      } else if (coerce(inductor, next, target) == -1)
         return -1;
     }
     return 0;
@@ -73,9 +71,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         // Then just create ⟨source ⇒ τ⟩
         if (indirect_rule(inductor, source, next, target) == NULL)
           return -1;
-      }
-
-      if (coerce(inductor, source, next) == -1)
+      } else if (coerce(inductor, source, next) == -1)
         return -1;
     }
     return 0;
