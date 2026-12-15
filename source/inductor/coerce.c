@@ -32,11 +32,14 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return 0;
 
   // Make ⟨source ⇒ target⟩ first, so a cycle back to it stops here
-  Rule *rule;
-  if ((rule = rule_insert(inductor, source, target)) == NULL)
-    return -1;
+  // Rule *rule;
+  // if ((rule = rule_insert(inductor, source, target)) == NULL)
+  //   return -1;
 
   if (is_implicit_type(source) && !is_implicit_type(target)) {
+    if ((rule_insert(inductor, source, target)) == NULL)
+      return -1;
+
     // Handle each τ | ∃⟨τ ⇒ source⟩
     RuleIterator it = rule_iterator(inductor, (Attitude) {source, 0});
     const Rule *rule;
@@ -60,6 +63,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   if (!is_implicit_type(source) && is_implicit_type(target)) {
+    if ((rule_insert(inductor, source, target)) == NULL)
+      return -1;
+
     // Handle each τ | ∃⟨target ⇒ τ⟩
     RuleIterator it = rule_iterator(inductor, (Attitude) {target, 1});
     const Rule *rule;
@@ -86,6 +92,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if (is_implicit_type(source) && is_implicit_type(target)) {
     // Both are extruded to the same rank, whose closure is kept
     assert(source->rank == target->rank);
+
+    if ((rule_insert(inductor, source, target)) == NULL)
+      return -1;
 
     // ∀(α) | ∃⟨α ⇒ source⟩ and α isn't an implicit type of another rank,
     // create ⟨α ⇒ target⟩
@@ -160,18 +169,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
   // ρ ⇒ target when ρ ⇒ meet(ρ) ⇒ target
   MuonSkolemType *skolem_type;
-  if ((skolem_type = muon_type_cast(source, skolem_type)) != NULL) {
-    rule->tag = INDIRECT_RULE;
-    rule->center = skolem_type->meet;
+  if ((skolem_type = muon_type_cast(source, skolem_type)) != NULL)
     return coerce(inductor, skolem_type->meet, target);
-  }
 
   // source ⇒ ρ when source ⇒ join(ρ) ⇒ ρ
-  if ((skolem_type = muon_type_cast(target, skolem_type)) != NULL) {
-    rule->tag = INDIRECT_RULE;
-    rule->center = skolem_type->join;
+  if ((skolem_type = muon_type_cast(target, skolem_type)) != NULL)
     return coerce(inductor, source, skolem_type->join);
-  }
 
   // source <: ⊤ and ⊥ <: target always hold
   if (is_object_type(target) || is_bottom_type(source))
@@ -195,6 +198,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
   MuonJoinType *join_type;
   if ((join_type = muon_type_cast(source, join_type)) != NULL) {
+    if ((rule_insert(inductor, source, target)) == NULL)
+      return -1;
+
     for (size_t i = 0; i < join_type->argc; i++) {
       MuonType *argument = join_type->argv[i];
       if (coerce(inductor, argument, target) == -1)
@@ -205,6 +211,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
   MuonMeetType *meet_type;
   if ((meet_type = muon_type_cast(target, meet_type)) != NULL) {
+    if ((rule_insert(inductor, source, target)) == NULL)
+      return -1;
+
     for (size_t i = 0; i < meet_type->argc; i++) {
       MuonType *argument = meet_type->argv[i];
       if (coerce(inductor, source, argument) == -1)
@@ -217,6 +226,10 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   // restrain S′ <: T where T is the matter. Otherwise S <: T, as M <: ∀a. M.
   MuonInstanceType *instance_type;
   if ((instance_type = muon_type_cast(target, instance_type)) != NULL) {
+    // TODO: is this right?
+    if ((rule_insert(inductor, source, target)) == NULL)
+      return -1;
+
     MuonSchemeType *scheme_type;
 
     if ((scheme_type = muon_type_cast(source, scheme_type)) == NULL)
@@ -242,6 +255,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
   MuonCoreType *core_target = muon_type_cast(target, core_target);
   assert(core_target != NULL);
+
+  if ((rule_insert(inductor, source, target)) == NULL)
+    return -1;
 
   if (core_source->core != core_target->core) {
     fprintf(stderr, "Type mismatch. Expected ");
