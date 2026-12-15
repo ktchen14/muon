@@ -118,7 +118,7 @@ static MuonType *adjustment_result(
  *
  * An implicit type in it is copied, but its bounds aren't adjusted.
  */
-static MuonType *adjustment_walk(Adjuster *adjuster, Attitude root) {
+static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
   MuonEngine *engine = adjuster->inductor->engine;
 
   Attitude attitude = type_continue((Attitude) {}, root);
@@ -280,7 +280,7 @@ MuonType *adjust(
   if ((result = adjustment_result(&adjuster, root)) != NULL)
     return result;
 
-  if ((result = adjustment_walk(&adjuster, root)) == NULL)
+  if ((result = adjust_step(&adjuster, root)) == NULL)
     goto except;
 
   Attitude item;
@@ -302,7 +302,7 @@ MuonType *adjust(
 
       Attitude vertex = {next, item.charge};
       if ((next = adjustment_result(&adjuster, vertex)) == NULL) {
-        if ((next = adjustment_walk(&adjuster, vertex)) == NULL)
+        if ((next = adjust_step(&adjuster, vertex)) == NULL)
           goto except;
       }
 
