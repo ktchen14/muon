@@ -70,14 +70,14 @@ SchemeEntrance *scheme_entrance(
     auto object = (struct MuonSkolemType *) view->argv[i];
 #pragma GCC diagnostic pop
 
-    MuonBinder binder = scheme->argv[i];
-    object->join = open_result(binder.join, 1);
-    object->meet = open_result(binder.meet, 1);
+    MuonBinder argument = scheme->argv[i];
+    object->join = open_result(argument.join, 1);
+    object->meet = open_result(argument.meet, 1);
 
-    MuonSkolemType *argument;
-    if ((argument = skolem_type_activate(object)) == NULL)
+    MuonSkolemType *skolem_type;
+    if ((skolem_type = skolem_type_activate(object)) == NULL)
       return scheme_close(scheme), NULL;
-    view->entrance.argv[i] = argument;
+    view->entrance.argv[i] = skolem_type;
   }
 
   scheme_close(scheme);
