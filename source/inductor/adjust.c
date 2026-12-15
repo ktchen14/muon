@@ -120,6 +120,10 @@ static MuonType *adjustment(
 static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
   MuonEngine *engine = adjuster->inductor->engine;
 
+  MuonType *result;
+  if ((result = adjustment(adjuster, root.type, root.charge)) != NULL)
+    return result;
+
   Attitude attitude = type_continue((Attitude) {}, root);
   do {
     Attitude next = adjustment_at(attitude, type_cursor(attitude)->i++);
@@ -275,9 +279,6 @@ MuonType *adjust(
   Attitude root = {type, charge};
 
   MuonType *result;
-  if ((result = adjustment(&adjuster, type, charge)) != NULL)
-    return result;
-
   if ((result = adjust_step(&adjuster, root)) == NULL)
     goto except;
 
@@ -298,16 +299,14 @@ MuonType *adjust(
       if (is_implicit_type(next))
         continue;
 
-      if ((next = adjustment(&adjuster, next, item.charge)) == NULL) {
-        Attitude vertex = {next, item.charge};
-        if ((next = adjust_step(&adjuster, vertex)) == NULL)
-          goto except;
-      }
+      Attitude vertex = {next, item.charge};
+      if ((next = adjust_step(&adjuster, vertex)) == NULL)
+        goto except;
 
       // An explicit type must adjust to an explicit type
       assert(!is_implicit_type(next));
 
-      Attitude vertex = {next, item.charge};
+      vertex.type = next;
       if (adjustment_edge(&adjuster, vertex, copy) == NULL)
         goto except;
     }
