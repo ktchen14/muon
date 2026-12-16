@@ -76,9 +76,10 @@ static MuonType *implicit_solution(
 
   MuonType *bound = rule->vertex[attitude.charge];
 
-  // An edge to an implicit type of another rank links a copy to its root, and
-  // each bound that moves across it is adjusted and drawn directly
-  if (is_implicit_type(bound) && bound->rank != attitude.type->rank)
+  // An implicit type of a higher rank can mention a type that's out of scope
+  // here, so it's never descended into. Each bound that reaches this type
+  // through it is adjusted and drawn here directly instead.
+  if (is_implicit_type(bound) && bound->rank > attitude.type->rank)
     return 0;
 
   // An edge to a scheme type generalizes its matter
