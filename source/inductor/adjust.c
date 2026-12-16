@@ -151,13 +151,9 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
           object->argv[member.i] = argument;
         }
 
-        MuonCoreType *core_result;
-        if ((core_result = core_type_activate(object)) == NULL)
+        if ((core_type = core_type_activate(object)) == NULL)
           goto except;
-        result = &core_result->as_type;
-
-        if (adjustment_edge(adjuster, attitude, result) == NULL)
-          goto except;
+        result = &core_type->as_type;
         break;
       }
 
@@ -171,24 +167,19 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         if ((type = muon_implicit_type(engine, adjuster->rank)) == NULL)
           goto except;
         result = &type->as_type;
-
-        if (adjustment_edge(adjuster, attitude, result) == NULL)
-          goto except;
         break;
       }
 
       case IS_CONCRETE_TYPE(MuonInstanceType *instance_type) {
-        // It still instantiates at its site, and only its rank changes
-        MuonInstanceType *instance_result;
-        if ((instance_result = muon_instance_type(
+        if ((instance_type = muon_instance_type(
                  engine,
                  adjuster->rank,
                  instance_type->site,
                  instance_type->matter))
             == NULL)
           goto except;
-        result = &instance_result->as_type;
-        break;
+        result = &instance_type->as_type;
+        goto next;
       }
 
       case IS_CONCRETE_TYPE(MuonJoinType *join_type) {
@@ -202,10 +193,9 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
               adjuster, (Attitude) {argument, attitude.charge});
         }
 
-        MuonJoinType *join_result;
-        if ((join_result = join_type_activate(object)) == NULL)
+        if ((join_type = join_type_activate(object)) == NULL)
           goto except;
-        result = &join_result->as_type;
+        result = &join_type->as_type;
 
         if (adjustment_edge(adjuster, attitude, result) == NULL)
           goto except;
@@ -223,13 +213,9 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
               adjuster, (Attitude) {argument, attitude.charge});
         }
 
-        MuonMeetType *meet_result;
-        if ((meet_result = meet_type_activate(object)) == NULL)
+        if ((meet_type = meet_type_activate(object)) == NULL)
           goto except;
-        result = &meet_result->as_type;
-
-        if (adjustment_edge(adjuster, attitude, result) == NULL)
-          goto except;
+        result = &meet_type->as_type;
         break;
       }
 
@@ -253,13 +239,9 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         object->matter = adjustment(
             adjuster, (Attitude) {matter, attitude.charge});
 
-        MuonSchemeType *scheme_result;
-        if ((scheme_result = scheme_type_activate(object)) == NULL)
+        if ((scheme_type = scheme_type_activate(object)) == NULL)
           goto except;
-        result = &scheme_result->as_type;
-
-        if (adjustment_edge(adjuster, attitude, result) == NULL)
-          goto except;
+        result = &scheme_type->as_type;
         break;
       }
 
@@ -269,7 +251,7 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
           skolem_type->meet, skolem_type->join
         }[attitude.charge];
         result = adjustment(adjuster, (Attitude) {argument, attitude.charge});
-        break;
+        goto next;
       }
 
       // Its rank is 0, so it's never walked
@@ -277,6 +259,10 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         unreachable();
     }
 
+    if (adjustment_edge(adjuster, attitude, result) == NULL)
+      goto except;
+
+  next:
     attitude = type_return(next = attitude);
     series_push(series, next, result);
   } while (!attitude_isnull(attitude));
@@ -303,14 +289,10 @@ MuonType *adjust(
   Attitude item;
   while (!attitude_isnull(item = series_pop(&adjuster.implicit, &result))) {
     assert(is_implicit_type(item.type));
+    assert(is_implicit_type(result));
 
     series_push(&adjuster.complete, item, result);
 
-    // Each bound the implicit type has on the side of its charge moves into
-    // its copy. A concrete bound is adjusted, and an implicit one is linked
-    // as it is, across ranks, so each bound that reaches it later reaches the
-    // copy too. The copy has no other edge yet, so nothing follows from these
-    // edges, and they're inserted directly.
     auto it = rule_iterator(inductor, item);
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       Attitude next = {rule->vertex[item.charge], item.charge};

@@ -308,16 +308,16 @@ static MuonType *reduce_implicit_type(Inductor *inductor, Attitude attitude) {
 /// re-enter the child at the inverted charge.  When it does, resolve the
 /// child's overall solution immediately.
 MuonType *reduce_type(Inductor *inductor, MuonType *type) {
+  MuonEngine *engine = inductor->engine;
+
   MuonType *solution;
   if ((solution = type_solution(inductor, type)) != NULL)
     return solution;
 
-  MuonEngine *engine = inductor->engine;
-
   Attitude cursor = {type, 0};
   do {
     Attitude next;
-    while (!attitude_isnull(next = solution_next(inductor, cursor))) {
+    if (!attitude_isnull(next = solution_next(inductor, cursor))) {
       if (type_solution(inductor, next.type) != NULL)
         continue;
 
@@ -337,83 +337,88 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
         continue;
 
       cursor = type_continue(cursor, next);
+      continue;
     }
 
     // On return, create the solution of the returned type. If the type is an
     // implicit type, then this is a single charge solution. Otherwise, this is
     // a universal solution.
+    MuonType *result;
     switch ON_ABSTRACT_TYPE(cursor.type) {
       case IS_CONCRETE_TYPE(MuonCoreType *core_type) {
         MuonCore *core = core_type->core;
 
-        struct MuonCoreType *allocation;
-        if ((allocation = core_type_allocate(engine, core)) == NULL)
+        struct MuonCoreType *object;
+        if ((object = core_type_allocate(engine, core)) == NULL)
           return NULL;
+
         for (size_t i = 0; i < core_argc(core); i++) {
           size_t j = core_at(core, i).i;
           MuonType *argument = type_solution(inductor, core_type->argv[j]);
           assert(argument != NULL);
-          allocation->argv[j] = argument;
+          object->argv[j] = argument;
         }
-        MuonCoreType *result;
-        if ((result = core_type_activate(allocation)) == NULL)
+
+        if ((core_type = core_type_activate(object)) == NULL)
           return NULL;
-        assign_solution(inductor, cursor.type, &result->as_type);
+        result = &core_type->as_type;
         break;
       }
 
       case IS_CONCRETE_TYPE(MuonJoinType *join_type) {
-        struct MuonJoinType *allocation;
-        if ((allocation = join_type_allocate(engine, join_type->argc)) == NULL)
+        struct MuonJoinType *object;
+        if ((object = join_type_allocate(engine, join_type->argc)) == NULL)
           return NULL;
+
         for (size_t i = 0; i < join_type->argc; i++) {
           MuonType *argument = join_type->argv[i];
           argument = type_solution(inductor, argument);
           assert(argument != NULL);
-          allocation->argv[i] = argument;
+          object->argv[i] = argument;
         }
-        MuonJoinType *result;
-        if ((result = join_type_activate(allocation)) == NULL)
+
+        if ((join_type = join_type_activate(object)) == NULL)
           return NULL;
-        assign_solution(inductor, cursor.type, &result->as_type);
+        result = &join_type->as_type;
         break;
       }
 
       case IS_CONCRETE_TYPE(MuonMeetType *meet_type) {
-        struct MuonMeetType *allocation;
-        if ((allocation = meet_type_allocate(engine, meet_type->argc)) == NULL)
+        struct MuonMeetType *object;
+        if ((object = meet_type_allocate(engine, meet_type->argc)) == NULL)
           return NULL;
+
         for (size_t i = 0; i < meet_type->argc; i++) {
           MuonType *argument = meet_type->argv[i];
           argument = type_solution(inductor, argument);
           assert(argument != NULL);
-          allocation->argv[i] = argument;
+          object->argv[i] = argument;
         }
-        MuonMeetType *result;
-        if ((result = meet_type_activate(allocation)) == NULL)
+
+        if ((meet_type = meet_type_activate(object)) == NULL)
           return NULL;
-        assign_solution(inductor, cursor.type, &result->as_type);
+        result = &meet_type->as_type;
         break;
       }
 
       case IS_CONCRETE_TYPE(MuonSchemeType *scheme_type) {
-        struct MuonSchemeType *allocation;
-        if ((allocation = scheme_type_allocate(engine, scheme_type->argc))
-            == NULL)
+        struct MuonSchemeType *object;
+        if ((object = scheme_type_allocate(engine, scheme_type->argc)) == NULL)
           return NULL;
+
         for (size_t i = 0; i < scheme_type->argc; i++) {
           MuonBinder argument = scheme_type->argv[i];
           argument.join = type_solution(inductor, argument.join);
           argument.meet = type_solution(inductor, argument.meet);
           assert(argument.join != NULL && argument.meet != NULL);
-          allocation->argv[i] = argument;
+          object->argv[i] = argument;
         }
-        allocation->matter = type_solution(inductor, scheme_type->matter);
-        assert(allocation->matter != NULL);
-        MuonSchemeType *result;
-        if ((result = scheme_type_activate(allocation)) == NULL)
+        object->matter = type_solution(inductor, scheme_type->matter);
+        assert(object->matter != NULL);
+
+        if ((scheme_type = scheme_type_activate(object)) == NULL)
           return NULL;
-        assign_solution(inductor, cursor.type, &result->as_type);
+        result = &scheme_type->as_type;
         break;
       }
 
@@ -421,7 +426,7 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
       case IS_CONCRETE_TYPE(MuonInstanceType *instance_type) {
         MuonType *matter = type_solution(inductor, instance_type->matter);
         assert(matter != NULL);
-        assign_solution(inductor, cursor.type, matter);
+        result = matter;
         break;
       }
 
@@ -436,10 +441,9 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
         Attitude invert = attitude_invert(cursor);
         if ((semisolution[invert.charge] = type_semisolution(inductor, invert))
             == NULL)
-          break;
+          goto next;
 
-        assign_solution(
-            inductor, cursor.type, implicit_solution(inductor, semisolution));
+        result = implicit_solution(inductor, semisolution);
         break;
       }
 
@@ -449,6 +453,10 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
         unreachable();
     }
 
+    if (assign_solution(inductor, cursor.type, result) == NULL)
+      return NULL;
+
+  next:
     cursor = type_return(next = cursor);
 
     // If we've returned from an implicit type to a nonimplicit type, then check
