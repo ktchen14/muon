@@ -46,22 +46,27 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (rule_insert(inductor, source, target) == NULL)
       return -1;
 
-    // Handle each τ | ∃⟨τ ⇒ source⟩
+    // ∀(τ) | ∃(τ ⇒ source), assure that τ ⇒ target
     auto it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       MuonType *next = rule->source;
 
-      // If τ is an implicit type with the same rank as source
-      if (is_implicit_type(next) && next->rank == source->rank) {
+      // Each type adjacent to an implicit type T is either an implicit type
+      // itself or a type with rank ≤ T. This is the rank invariant. Here,
+      // target isn't an implicit type. If its rank ≤ τ and τ is an implicit
+      // type, then just create the edge τ ⇒ target.
+      if (is_implicit_type(next) && target->rank <= next->rank) {
         if (next == target)
           continue;
 
         if (rule_search(inductor, next, target) != NULL)
           continue;
 
-        // Then just create ⟨τ ⇒ target⟩
         if (indirect_rule(inductor, next, target, source) == NULL)
           return -1;
+
+      // Otherwise, τ isn't an implicit type or its rank < target. In either
+      // case, we can't just create the edge.
       } else if (coerce(inductor, next, target) == -1)
         return -1;
     }
@@ -81,22 +86,27 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (rule_insert(inductor, source, target) == NULL)
       return -1;
 
-    // Handle each τ | ∃⟨target ⇒ τ⟩
+    // ∀(τ) | ∃(target ⇒ τ), assure that source ⇒ τ
     auto it = rule_iterator(inductor, (Attitude) {target, 1});
     for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
       MuonType *next = rule->target;
 
-      // If τ is an implicit type with the same rank as target
-      if (is_implicit_type(next) && next->rank == target->rank) {
+      // Each type adjacent to an implicit type T is either an implicit type
+      // itself or a type with rank ≤ T. This is the rank invariant. Here,
+      // source isn't an implicit type. If its rank ≤ τ and τ is an implicit
+      // type, then just create the edge source ⇒ τ.
+      if (is_implicit_type(next) && source->rank <= next->rank) {
         if (next == source)
           continue;
 
         if (rule_search(inductor, source, next) != NULL)
           continue;
 
-        // Then just create ⟨source ⇒ τ⟩
         if (indirect_rule(inductor, source, next, target) == NULL)
           return -1;
+
+      // Otherwise, τ isn't an implicit type or its rank < source. In either
+      // case, we can't just create the edge.
       } else if (coerce(inductor, source, next) == -1)
         return -1;
     }
@@ -107,7 +117,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (rule_insert(inductor, source, target) == NULL)
       return -1;
 
-    // Handle each a | ∃⟨a ⇒ source⟩
+    // Handle each a | ∃(a ⇒ source)
     auto it = rule_iterator(inductor, (Attitude) {source, 0});
     for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
       MuonType *a = a_rule->source;
@@ -125,7 +135,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         return -1;
     }
 
-    // Handle each b | ∃⟨target ⇒ b⟩
+    // Handle each b | ∃(target ⇒ b)
     auto jt = rule_iterator(inductor, (Attitude) {target, 1});
     for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
       MuonType *b = b_rule->target;
@@ -142,8 +152,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       } if (coerce(inductor, source, b) == -1)
         return -1;
 
-      // Handle each implicit a | ∃⟨a ⇒ source⟩. An explicit a reaches b by
-      // way of ⟨a ⇒ target⟩ above, and an explicit b by way of ⟨source ⇒ b⟩.
+      // Handle each implicit a | ∃(a ⇒ source). An explicit a reaches b by
+      // way of (a ⇒ target) above, and an explicit b by way of (source ⇒ b).
       auto it = rule_iterator(inductor, (Attitude) {source, 0});
       for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
         MuonType *a = a_rule->source;
