@@ -22,20 +22,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   // higher ranked type, which we don't support at the moment
   assert(target->tag != MUON_SCHEME_TYPE);
 
-  // if (!is_implicit_type(source) || !is_implicit_type(target)) {
-  //   if ((source = adjust(inductor, source, intake_rank(target), 0)) == NULL)
-  //     return -1;
-  //
-  //   if ((target = adjust(inductor, target, intake_rank(source), 1)) == NULL)
-  //     return -1;
-  // }
-
-  if (source == target)
-    return 0;
-
-  if (rule_search(inductor, source, target) != NULL)
-    return 0;
-
   // The rank invariant: each type adjacent to an implicit type T is either an
   // implicit type itself or a type with rank ≤ T.
 
@@ -98,6 +84,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   if (is_implicit_type(source) && is_implicit_type(target)) {
+    if (source == target)
+      return 0;
+
+    if (rule_search(inductor, source, target) != NULL)
+      return 0;
+
     if (rule_insert(inductor, source, target) == NULL)
       return -1;
 
@@ -154,6 +146,20 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
     return 0;
   }
+
+  // if (!is_implicit_type(source) || !is_implicit_type(target)) {
+  //   if ((source = adjust(inductor, source, intake_rank(target), 0)) == NULL)
+  //     return -1;
+  //
+  //   if ((target = adjust(inductor, target, intake_rank(source), 1)) == NULL)
+  //     return -1;
+  // }
+
+  if (source == target)
+    return 0;
+
+  if (rule_search(inductor, source, target) != NULL)
+    return 0;
 
   // ρ ⇒ target when ρ ⇒ meet(ρ) ⇒ target
   MuonSkolemType *skolem_type;
