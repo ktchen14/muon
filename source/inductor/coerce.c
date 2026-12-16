@@ -106,6 +106,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
       MuonType *a = a_rule->source;
 
+      // If a isn't an implicit type, then just coerce a ⇒ target
       if (!is_implicit_type(a)) {
         if (coerce(inductor, a, target) == -1)
           return -1;
@@ -117,16 +118,15 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (redirect(inductor, a, target, source) == -1)
         return -1;
 
-      // Then, ∀(b) | ∃(target ⇒ b), assure that a ⇒ b
+      // Then, ∀(b) | ∃(target ⇒ b), if b is an implicit type, we also have to
+      // create the edge a ⇒ b to maintain closure.
       auto jt = rule_iterator(inductor, (Attitude) {target, 1});
       for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
         MuonType *b = b_rule->target;
 
-        // Will be handled by ∀(b) | ∃(target ⇒ b)
         if (!is_implicit_type(b))
           continue;
 
-        // We know that both a and b are implicit types
         if (redirect(inductor, a, b, target) == -1)
           return -1;
       }
@@ -137,6 +137,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
       MuonType *b = b_rule->target;
 
+      // If b isn't an implicit type, then just coerce source ⇒ b
       if (!is_implicit_type(b)) {
         if (coerce(inductor, source, b) == -1)
           return -1;
@@ -144,11 +145,11 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       }
 
       // We know that both source and b are implicit types, so just create the
-      // edge source ⇒ b.
+      // edge source ⇒ b. We don't have to propagate the closure backward to
+      // each a | ∃(a ⇒ source) and is an implicit type, as each such a should
+      // have been seen earlier.
       if (redirect(inductor, source, b, target) == -1)
         return -1;
-
-      // The ∀(a) | ∃(a ⇒ source), assure that a ⇒ b case is handled earlier
     }
 
     return 0;

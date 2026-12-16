@@ -266,7 +266,6 @@ f = ∀(u: u -> *) lambda x = id x
 
 --- Stdout
 
-# Fails: the hole solves to ⊥ instead of ⊤
 Script ∷ Integer
   DefineStmt(name = id) ∷ ∀(t | t → t)
     SchemeExpr ∷ ∀(t | t → t)
@@ -278,13 +277,13 @@ Script ∷ Integer
       LambdaExpr ∷ t → t
         VariableView(name = x) ∷ t
         NameExpr(name = x) ∷ t
-  DefineStmt(name = f) ∷ ∀(u | u → ⊥)
-    SchemeExpr ∷ ∀(u | u → ⊥)
-      SchemeSign ∷ ∀(u | u → ⊥)
+  DefineStmt(name = f) ∷ ∀(u | u → ⊤)
+    SchemeExpr ∷ ∀(u | u → ⊤)
+      SchemeSign ∷ ∀(u | u → ⊤)
         SchemeMember(name = u) ∷ u
-        LambdaSign ∷ u → ⊥
+        LambdaSign ∷ u → ⊤
           NameSign(name = u) ∷ u
-          ImplicitSign ∷ ⊥
+          ImplicitSign ∷ ⊤
       LambdaExpr ∷ u → u
         VariableView(name = x) ∷ u
         InvokeExpr ∷ u
@@ -297,15 +296,14 @@ f = ∀(u: u -> *) lambda x = [x, 1]
 
 --- Stdout
 
-# Fails: the hole solves to [Integer] instead of [⊤]
 Script ∷ Integer
-  DefineStmt(name = f) ∷ ∀(u | u → [Integer])
-    SchemeExpr ∷ ∀(u | u → [Integer])
-      SchemeSign ∷ ∀(u | u → [Integer])
+  DefineStmt(name = f) ∷ ∀(u | u → [⊤])
+    SchemeExpr ∷ ∀(u | u → [⊤])
+      SchemeSign ∷ ∀(u | u → [⊤])
         SchemeMember(name = u) ∷ u
-        LambdaSign ∷ u → [Integer]
+        LambdaSign ∷ u → [⊤]
           NameSign(name = u) ∷ u
-          ImplicitSign ∷ [Integer]
+          ImplicitSign ∷ [⊤]
       LambdaExpr ∷ u → [Integer ⊔ u]
         VariableView(name = x) ∷ u
         VectorExpr ∷ [Integer ⊔ u]
