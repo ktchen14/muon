@@ -71,22 +71,48 @@ void (inductor_debug)( //-
     if (args.hide & 1 << edge.tag)
       continue;
 
-    if (roster[source_type->id] == NULL) {
-      debug("  Type%zu [label=\"", source_type->id);
+    for (size_t j = 0; j < 2; j++) {
+      MuonType *type = j == 0 ? source_type : target_type;
+      if (roster[type->id] != NULL)
+        continue;
+      roster[type->id] = type;
 
-      (muon_type_debug)(source_type, args.type);
+      debug("  Type%zu [label=\"", type->id);
 
-      debug("\"];\n");
-      roster[source_type->id] = source_type;
-    }
-
-    if (roster[target_type->id] == NULL) {
-      debug("  Type%zu [label=\"", target_type->id);
-
-      (muon_type_debug)(target_type, args.type);
+      (muon_type_debug)(type, args.type);
 
       debug("\"];\n");
-      roster[target_type->id] = target_type;
+
+      // Dotted lines from an instance to its matter and through a skolem from
+      // its join to its meet; redeclaring a node is harmless to Graphviz.
+      MuonType *line[2][2] = {};
+      MuonInstanceType *instance;
+      MuonSkolemType *skolem;
+      if ((instance = muon_type_cast(type, instance)) != NULL) {
+        line[0][0] = type;
+        line[0][1] = instance->matter;
+      } else if ((skolem = muon_type_cast(type, skolem)) != NULL) {
+        line[0][0] = skolem->join;
+        line[0][1] = type;
+        line[1][0] = type;
+        line[1][1] = skolem->meet;
+      }
+
+      for (size_t k = 0; k < 2; k++) {
+        if (line[k][0] == NULL)
+          continue;
+
+        for (size_t l = 0; l < 2; l++) {
+          debug("  Type%zu [label=\"", line[k][l]->id);
+
+          (muon_type_debug)(line[k][l], args.type);
+
+          debug("\"];\n");
+        }
+
+        debug("  Type%zu -> Type%zu [style=dotted];\n", line[k][0]->id,
+            line[k][1]->id);
+      }
     }
 
     debug("  Type%zu -> Type%zu [", source_type->id, target_type->id);
