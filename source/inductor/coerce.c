@@ -182,12 +182,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     abort();
   }
 
-  // TODO: defer a meet on the left or a join on the right
-  if (source->tag == MUON_MEET_TYPE || target->tag == MUON_JOIN_TYPE) {
-    fprintf(stderr, "Unsupported: meet on the left or join on the right\n");
-    abort();
-  }
-
+  // α ⊔ β <: τ when α <: τ and β <: τ
   MuonJoinType *join_type;
   if ((join_type = muon_type_cast(source, join_type)) != NULL) {
     if ((rule_insert(inductor, source, target)) == NULL)
@@ -201,6 +196,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return 0;
   }
 
+  // τ <: α ⊓ β when τ <: α and τ <: β
   MuonMeetType *meet_type;
   if ((meet_type = muon_type_cast(target, meet_type)) != NULL) {
     if ((rule_insert(inductor, source, target)) == NULL)
@@ -212,6 +208,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         return -1;
     }
     return 0;
+  }
+
+  // TODO: defer a meet on the left or a join on the right
+  if (source->tag == MUON_MEET_TYPE || target->tag == MUON_JOIN_TYPE) {
+    fprintf(stderr, "Unsupported: meet on the left or join on the right\n");
+    abort();
   }
 
   // S <: Instance(T): if S is a scheme type then instantiate it to S′ and
