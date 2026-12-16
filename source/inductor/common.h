@@ -184,14 +184,4 @@ static inline Rule *rule_insert(
   return result;
 }
 
-static inline const Rule *indirect_rule(
-    Inductor *inductor, MuonType *source, MuonType *target, MuonType *center) {
-  Rule *rule;
-  if ((rule = rule_insert(inductor, source, target)) == NULL)
-    return NULL;
-  rule->tag = INDIRECT_RULE;
-  rule->center = center;
-  return rule;
-}
-
 #endif /* MUON_INDUCTOR_COMMON_I */

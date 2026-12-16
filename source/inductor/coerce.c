@@ -195,8 +195,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
   if ((join_type = muon_type_cast(target, join_type)) != NULL) {
     // Lossless: source <: Join(τ) when source <: τ
-    if (join_type->argc == 1)
+    if (join_type->argc == 1) {
+      if ((rule_insert(inductor, source, target)) == NULL)
+        return -1;
+
       return coerce(inductor, source, join_type->argv[0]);
+    }
 
     if (join_type->argc != 0) {
       // TODO: defer this check
@@ -207,8 +211,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
   if ((meet_type = muon_type_cast(source, meet_type)) != NULL) {
     // Lossless: Meet(τ) <: target when τ <: target
-    if (meet_type->argc == 1)
+    if (meet_type->argc == 1) {
+      if ((rule_insert(inductor, source, target)) == NULL)
+        return -1;
+
       return coerce(inductor, meet_type->argv[0], target);
+    }
 
     if (meet_type->argc != 0) {
       // TODO: defer this check
