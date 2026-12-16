@@ -168,23 +168,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if ((skolem_type = muon_type_cast(target, skolem_type)) != NULL)
     return coerce(inductor, source, skolem_type->join);
 
-  // source <: ⊤ and ⊥ <: target always hold
-  if (is_object_type(target) || is_bottom_type(source))
-    return 0;
-
-  // Otherwise ⊤ <: T and S <: ⊥ never do
-  if (is_object_type(source) || is_bottom_type(target)) {
-    fprintf(stderr, "Type mismatch. Expected ");
-    muon_type_debug(target);
-    fprintf(stderr, " but got ");
-    muon_type_debug(source);
-    fprintf(stderr, "\n");
-    abort();
-  }
-
   // α ⊔ β <: τ when α <: τ and β <: τ
   MuonJoinType *join_type;
   if ((join_type = muon_type_cast(source, join_type)) != NULL) {
+    if (join_type->argc == 0)
+      return 0;
+
     if ((rule_insert(inductor, source, target)) == NULL)
       return -1;
 
@@ -199,6 +188,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   // τ <: α ⊓ β when τ <: α and τ <: β
   MuonMeetType *meet_type;
   if ((meet_type = muon_type_cast(target, meet_type)) != NULL) {
+    if (meet_type->argc == 0)
+      return 0;
+
     if ((rule_insert(inductor, source, target)) == NULL)
       return -1;
 
@@ -211,7 +203,32 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   // TODO: defer a meet on the left or a join on the right
-  if (source->tag == MUON_MEET_TYPE || target->tag == MUON_JOIN_TYPE) {
+  if ((join_type = muon_type_cast(target, join_type)) != NULL) {
+    if (join_type->argc == 0) {
+      fprintf(stderr, "Can't coerce ");
+      muon_type_debug(source);
+      fprintf(stderr, " to ⊥\n");
+      abort();
+    }
+
+    if (join_type->argc == 1)
+      return coerce(inductor, source, join_type->argv[0]);
+
+    fprintf(stderr, "Unsupported: meet on the left or join on the right\n");
+    abort();
+  }
+
+  if ((meet_type = muon_type_cast(source, meet_type)) != NULL) {
+    if (meet_type->argc == 0) {
+      fprintf(stderr, "Can't coerce ⊤ to ");
+      muon_type_debug(target);
+      fprintf(stderr, "\n");
+      abort();
+    }
+
+    if (meet_type->argc == 1)
+      return coerce(inductor, meet_type->argv[0], target);
+
     fprintf(stderr, "Unsupported: meet on the left or join on the right\n");
     abort();
   }

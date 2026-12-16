@@ -358,7 +358,7 @@ f = ∀(u: u -> u) lambda x = 1
 
 --- Stderr
 
-Type mismatch. Expected ⊥ but got Integer
+Can't coerce Integer to ⊥
 
 === Scheme Rejects Retroactive Generalization
 
@@ -367,7 +367,7 @@ h = ∀(u: u -> u) g
 
 --- Stderr
 
-Type mismatch. Expected ⊥ but got ⊤
+Can't coerce ⊤ to ⊥
 
 === Scheme With Hole
 
