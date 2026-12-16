@@ -45,9 +45,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       // target's rank ≤ τ. In this case, just create the edge. Otherwise, we
       // have to call coerce().
       if (is_implicit_type(next) && target->rank <= next->rank) {
-        if (next == target)
-          continue;
-
         if (rule_search(inductor, next, target) != NULL)
           continue;
 
@@ -55,6 +52,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         if ((rule = rule_insert(inductor, next, target)) == NULL)
           return -1;
 
+        // The edge τ ⇒ target is indirect, through source, if τ's reduction
+        // traverses the edge τ ⇒ source, i.e. when source's rank ≤ τ.
         if (source->rank <= next->rank)
           rule->tag = INDIRECT_RULE, rule->center = source;
       } else if (coerce(inductor, next, target) == -1)
@@ -84,8 +83,17 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       // source's rank ≤ τ. In this case, just create the edge. Otherwise, we
       // have to call coerce().
       if (is_implicit_type(next) && source->rank <= next->rank) {
-        if (redirect(inductor, source, next, target) == -1)
+        if (rule_search(inductor, source, next) != NULL)
+          continue;
+
+        Rule *rule;
+        if ((rule = rule_insert(inductor, source, next)) == NULL)
           return -1;
+
+        // The edge source ⇒ τ is indirect, through target, if τ's reduction
+        // traverses the edge target ⇒ τ, i.e. when target's rank ≤ τ.
+        if (target->rank <= next->rank)
+          rule->tag = INDIRECT_RULE, rule->center = target;
       } else if (coerce(inductor, source, next) == -1)
         return -1;
     }
