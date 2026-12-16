@@ -43,9 +43,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if ((target = adjust(inductor, target, source->rank, 1)) == NULL)
       return -1;
 
-    if (source == target)
-      return 0;
-
     if (rule_search(inductor, source, target) != NULL)
       return 0;
 
@@ -74,9 +71,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if (!is_implicit_type(source) && is_implicit_type(target)) {
     if ((source = adjust(inductor, source, target->rank, 0)) == NULL)
       return -1;
-
-    if (source == target)
-      return 0;
 
     if (rule_search(inductor, source, target) != NULL)
       return 0;
@@ -128,10 +122,11 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
         MuonType *b = b_rule->target;
 
-        // Will be handled by the ∀(b) | ∃(target ⇒ b) loop
+        // Will be handled by ∀(b) | ∃(target ⇒ b)
         if (!is_implicit_type(b))
           continue;
 
+        // We know that both a and b are implicit types
         if (redirect(inductor, a, b, target) == -1)
           return -1;
       }
