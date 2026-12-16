@@ -155,6 +155,9 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         if ((core_result = core_type_activate(object)) == NULL)
           goto except;
         result = &core_result->as_type;
+
+        if (adjustment_edge(adjuster, attitude, result) == NULL)
+          goto except;
         break;
       }
 
@@ -168,6 +171,9 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         if ((type = muon_implicit_type(engine, adjuster->rank)) == NULL)
           goto except;
         result = &type->as_type;
+
+        if (adjustment_edge(adjuster, attitude, result) == NULL)
+          goto except;
         break;
       }
 
@@ -200,6 +206,9 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         if ((join_result = join_type_activate(object)) == NULL)
           goto except;
         result = &join_result->as_type;
+
+        if (adjustment_edge(adjuster, attitude, result) == NULL)
+          goto except;
         break;
       }
 
@@ -218,6 +227,9 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         if ((meet_result = meet_type_activate(object)) == NULL)
           goto except;
         result = &meet_result->as_type;
+
+        if (adjustment_edge(adjuster, attitude, result) == NULL)
+          goto except;
         break;
       }
 
@@ -245,6 +257,9 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         if ((scheme_result = scheme_type_activate(object)) == NULL)
           goto except;
         result = &scheme_result->as_type;
+
+        if (adjustment_edge(adjuster, attitude, result) == NULL)
+          goto except;
         break;
       }
 
@@ -261,10 +276,6 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
       case MUON_BOUND_TYPE:
         unreachable();
     }
-
-    if (attitude.type->tag != MUON_INSTANCE_TYPE)
-      if (adjustment_edge(adjuster, attitude, result) == NULL)
-        goto except;
 
     attitude = type_return(next = attitude);
     series_push(series, next, result);
