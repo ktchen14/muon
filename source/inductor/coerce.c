@@ -45,8 +45,18 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       // target's rank ≤ τ. In this case, just create the edge. Otherwise, we
       // have to call coerce().
       if (is_implicit_type(next) && target->rank <= next->rank) {
-        if (redirect(inductor, next, target, source) == -1)
+        if (next == target)
+          continue;
+
+        if (rule_search(inductor, next, target) != NULL)
+          continue;
+
+        Rule *rule;
+        if ((rule = rule_insert(inductor, next, target)) == NULL)
           return -1;
+
+        if (source->rank <= next->rank)
+          rule->tag = INDIRECT_RULE, rule->center = source;
       } else if (coerce(inductor, next, target) == -1)
         return -1;
     }
