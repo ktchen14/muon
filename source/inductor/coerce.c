@@ -149,7 +149,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
   // This is the only case left that we need to adjust a type
   if (target->tag == MUON_INSTANCE_TYPE) {
-    if ((source = adjust(inductor, source, intake_rank(target), 0)) == NULL)
+    if ((source = adjust(inductor, source, target->rank, 0)) == NULL)
       return -1;
   }
 
