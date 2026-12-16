@@ -332,6 +332,25 @@ Script ∷ Integer
           ExprMember(name = a) ∷ u
             NameExpr(name = x) ∷ u
 
+=== Scheme Hole Skolem Instance Decays
+
+f = ∀(u: u -> *) lambda x = x[]
+
+--- Stdout
+
+Script ∷ Integer
+  DefineStmt(name = f) ∷ ∀(u | u → ⊤)
+    SchemeExpr ∷ ∀(u | u → ⊤)
+      SchemeSign ∷ ∀(u | u → ⊤)
+        SchemeMember(name = u) ∷ u
+        LambdaSign ∷ u → ⊤
+          NameSign(name = u) ∷ u
+          ImplicitSign ∷ ⊤
+      LambdaExpr ∷ u → ⊤
+        VariableView(name = x) ∷ u
+        InstanceExpr ∷ ⊤
+          NameExpr(name = x) ∷ u
+
 === Scheme Hole Vector Element Decays
 
 f = ∀(u: u -> [*]) lambda x = [x]
@@ -364,6 +383,14 @@ Can't coerce Integer to ⊥
 
 g = lambda x = x
 h = ∀(u: u -> u) g
+
+--- Stderr
+
+Can't coerce ⊤ to ⊥
+
+=== Scheme Rejects Skolem Instance
+
+f = ∀(u: u -> u) lambda x = x[]
 
 --- Stderr
 

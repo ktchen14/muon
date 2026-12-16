@@ -159,16 +159,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if (rule_search(inductor, source, target) != NULL)
     return 0;
 
-  // ρ ⇒ target when ρ ⇒ meet(ρ) ⇒ target
-  MuonSkolemType *skolem_type;
-  if ((skolem_type = muon_type_cast(source, skolem_type)) != NULL)
-    return coerce(inductor, skolem_type->meet, target);
-
-  // source ⇒ ρ when source ⇒ join(ρ) ⇒ ρ
-  if ((skolem_type = muon_type_cast(target, skolem_type)) != NULL)
-    return coerce(inductor, source, skolem_type->join);
-
-  // α ⊔ β <: τ when α <: τ and β <: τ
+  // Lossless: α ⊔ β <: target when α <: target and β <: target
   MuonJoinType *join_type;
   if ((join_type = muon_type_cast(source, join_type)) != NULL) {
     if (join_type->argc == 0)
@@ -185,7 +176,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return 0;
   }
 
-  // τ <: α ⊓ β when τ <: α and τ <: β
+  // Lossless: source <: α ⊓ β when source <: α and source <: β
   MuonMeetType *meet_type;
   if ((meet_type = muon_type_cast(target, meet_type)) != NULL) {
     if (meet_type->argc == 0)
@@ -202,39 +193,39 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return 0;
   }
 
-  // TODO: defer a meet on the left or a join on the right
   if ((join_type = muon_type_cast(target, join_type)) != NULL) {
-    if (join_type->argc == 0) {
-      fprintf(stderr, "Can't coerce ");
-      muon_type_debug(source);
-      fprintf(stderr, " to ⊥\n");
-      abort();
-    }
-
+    // Lossless: source <: Join(τ) when source <: τ
     if (join_type->argc == 1)
       return coerce(inductor, source, join_type->argv[0]);
 
-    fprintf(stderr, "Unsupported: meet on the left or join on the right\n");
-    abort();
+    if (join_type->argc != 0) {
+      // TODO: defer this check
+      fprintf(stderr, "Unsupported: join on the right\n");
+      abort();
+    }
   }
 
   if ((meet_type = muon_type_cast(source, meet_type)) != NULL) {
-    if (meet_type->argc == 0) {
-      fprintf(stderr, "Can't coerce ⊤ to ");
-      muon_type_debug(target);
-      fprintf(stderr, "\n");
-      abort();
-    }
-
+    // Lossless: Meet(τ) <: target when τ <: target
     if (meet_type->argc == 1)
       return coerce(inductor, meet_type->argv[0], target);
 
-    fprintf(stderr, "Unsupported: meet on the left or join on the right\n");
-    abort();
+    if (meet_type->argc != 0) {
+      // TODO: defer this check
+      fprintf(stderr, "Unsupported: meet on the left\n");
+      abort();
+    }
   }
 
-  // S <: Instance(T): if S is a scheme type then instantiate it to S′ and
-  // restrain S′ <: T where T is the matter. Otherwise S <: T, as M <: ∀a. M.
+  // ρ <: target when meet(ρ) <: target
+  MuonSkolemType *skolem_type;
+  if ((skolem_type = muon_type_cast(source, skolem_type)) != NULL)
+    return coerce(inductor, skolem_type->meet, target);
+
+  // source <: ρ when source <: join(ρ)
+  if ((skolem_type = muon_type_cast(target, skolem_type)) != NULL)
+    return coerce(inductor, source, skolem_type->join);
+
   MuonInstanceType *instance_type;
   if ((instance_type = muon_type_cast(target, instance_type)) != NULL) {
     // TODO: is this right?
@@ -253,7 +244,21 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return coerce(inductor, source, instance_type->matter);
   }
 
-  // P <: M never holds for a scheme type P with variables
+  if (join_type != NULL && join_type->argc == 0) {
+    fprintf(stderr, "Can't coerce ");
+    muon_type_debug(source);
+    fprintf(stderr, " to ⊥\n");
+    abort();
+  }
+
+  if (meet_type != NULL && meet_type->argc == 0) {
+    fprintf(stderr, "Can't coerce ⊤ to ");
+    muon_type_debug(target);
+    fprintf(stderr, "\n");
+    abort();
+  }
+
+  // P <: M never holds for a scheme type P with variables. TODO: not true
   if (source->tag == MUON_SCHEME_TYPE) {
     fprintf(stderr, "Type mismatch. A scheme type isn't a subtype of ");
     muon_type_debug(target);
