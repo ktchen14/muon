@@ -338,16 +338,15 @@ f = ∀(u: u -> [*]) lambda x = [x]
 
 --- Stdout
 
-# Fails: the hole solves to ⊥ instead of ⊤
 Script ∷ Integer
-  DefineStmt(name = f) ∷ ∀(u | u → [⊥])
-    SchemeExpr ∷ ∀(u | u → [⊥])
-      SchemeSign ∷ ∀(u | u → [⊥])
+  DefineStmt(name = f) ∷ ∀(u | u → [⊤])
+    SchemeExpr ∷ ∀(u | u → [⊤])
+      SchemeSign ∷ ∀(u | u → [⊤])
         SchemeMember(name = u) ∷ u
-        LambdaSign ∷ u → [⊥]
+        LambdaSign ∷ u → [⊤]
           NameSign(name = u) ∷ u
-          VectorSign ∷ [⊥]
-            ImplicitSign ∷ ⊥
+          VectorSign ∷ [⊤]
+            ImplicitSign ∷ ⊤
       LambdaExpr ∷ u → [u]
         VariableView(name = x) ∷ u
         VectorExpr ∷ [u]
