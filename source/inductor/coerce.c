@@ -19,11 +19,13 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   // higher ranked type, which we don't support at the moment
   assert(target->tag != MUON_SCHEME_TYPE);
 
-  if ((source = adjust(inductor, source, intake_rank(target), 0)) == NULL)
-    return -1;
-
-  if ((target = adjust(inductor, target, intake_rank(source), 1)) == NULL)
-    return -1;
+  // if (!is_implicit_type(source) || !is_implicit_type(target)) {
+  //   if ((source = adjust(inductor, source, intake_rank(target), 0)) == NULL)
+  //     return -1;
+  //
+  //   if ((target = adjust(inductor, target, intake_rank(source), 1)) == NULL)
+  //     return -1;
+  // }
 
   if (source == target)
     return 0;
@@ -32,7 +34,16 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return 0;
 
   if (is_implicit_type(source) && !is_implicit_type(target)) {
-    if ((rule_insert(inductor, source, target)) == NULL)
+    if ((target = adjust(inductor, target, source->rank, 1)) == NULL)
+      return -1;
+
+    if (source == target)
+      return 0;
+
+    if (rule_search(inductor, source, target) != NULL)
+      return 0;
+
+    if (rule_insert(inductor, source, target) == NULL)
       return -1;
 
     // Handle each τ | ∃⟨τ ⇒ source⟩
@@ -42,6 +53,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
       // If τ is an implicit type with the same rank as source
       if (is_implicit_type(next) && next->rank == source->rank) {
+        if (next == target)
+          continue;
+
         if (rule_search(inductor, next, target) != NULL)
           continue;
 
@@ -55,7 +69,16 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   if (!is_implicit_type(source) && is_implicit_type(target)) {
-    if ((rule_insert(inductor, source, target)) == NULL)
+    if ((source = adjust(inductor, source, target->rank, 0)) == NULL)
+      return -1;
+
+    if (source == target)
+      return 0;
+
+    if (rule_search(inductor, source, target) != NULL)
+      return 0;
+
+    if (rule_insert(inductor, source, target) == NULL)
       return -1;
 
     // Handle each τ | ∃⟨target ⇒ τ⟩
@@ -65,6 +88,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
       // If τ is an implicit type with the same rank as target
       if (is_implicit_type(next) && next->rank == target->rank) {
+        if (next == source)
+          continue;
+
         if (rule_search(inductor, source, next) != NULL)
           continue;
 
@@ -78,10 +104,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   if (is_implicit_type(source) && is_implicit_type(target)) {
-    // Ensure that source and target have been adjusted
-    assert(source->rank == target->rank);
-
-    if ((rule_insert(inductor, source, target)) == NULL)
+    if (rule_insert(inductor, source, target) == NULL)
       return -1;
 
     // Handle each a | ∃⟨a ⇒ source⟩
@@ -89,17 +112,16 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
       MuonType *a = a_rule->source;
 
-      if (a == target)
-        continue;
+      if (is_implicit_type(a) || a->rank <= target->rank) {
+        if (a == target)
+          continue;
 
-      // Skip a if ⟨a ⇒ source⟩ is an adjustment rule
-      if (is_implicit_type(a) && a->rank != source->rank)
-        continue;
+        if (rule_search(inductor, a, target) != NULL)
+          continue;
 
-      if (rule_search(inductor, a, target) != NULL)
-        continue;
-
-      if (indirect_rule(inductor, a, target, source) == NULL)
+        if (indirect_rule(inductor, a, target, source) == NULL)
+          return -1;
+      } else if (coerce(inductor, a, target) == -1)
         return -1;
     }
 
@@ -108,50 +130,31 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
       MuonType *b = b_rule->target;
 
-      if (b == source)
-        continue;
+      if (is_implicit_type(b) || b->rank <= source->rank) {
+        if (b == source)
+          continue;
 
-      // TODO: This breaks the closure. An implicit type that becomes a
-      // predecessor of target after target is adjusted never reaches its
-      // copy b, so a bound that later reaches it never moves into b. It
-      // should link to b across ranks instead, and an explicit predecessor
-      // should be coerced into b so that it's adjusted.
+        if (rule_search(inductor, source, b) != NULL)
+          continue;
 
-      // Skip b if ⟨target ⇒ b⟩ is an adjustment rule
-      if (is_implicit_type(b) && b->rank != target->rank)
-        continue;
-
-      if (rule_search(inductor, source, b) != NULL)
-        continue;
-
-      if (indirect_rule(inductor, source, b, target) == NULL)
+        if (indirect_rule(inductor, source, b, target) == NULL)
+          return -1;
+      } if (coerce(inductor, source, b) == -1)
         return -1;
 
-      // Handle each a | ∃⟨a ⇒ source⟩
+      // Handle each implicit a | ∃⟨a ⇒ source⟩. An explicit a reaches b by
+      // way of ⟨a ⇒ target⟩ above, and an explicit b by way of ⟨source ⇒ b⟩.
       auto it = rule_iterator(inductor, (Attitude) {source, 0});
       for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
         MuonType *a = a_rule->source;
 
-        if (a == b)
+        if (!is_implicit_type(a) || a == b)
           continue;
 
-        // Skip a if ⟨a ⇒ source⟩ is an adjustment rule
-        if (is_implicit_type(a) && a->rank != source->rank)
+        if (rule_search(inductor, a, b) != NULL)
           continue;
 
-        // If a or b is an implicit type of the same rank
-        if (is_implicit_type(a) || is_implicit_type(b)) {
-          if (rule_search(inductor, a, b) != NULL)
-            continue;
-
-          // Then just create ⟨a ⇒ b⟩
-          if (indirect_rule(inductor, a, b, source) == NULL)
-            return -1;
-
-          continue;
-        }
-
-        if (coerce(inductor, a, b) == -1)
+        if (indirect_rule(inductor, a, b, source) == NULL)
           return -1;
       }
     }
