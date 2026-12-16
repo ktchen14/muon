@@ -431,19 +431,17 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
       }
 
       case MUON_IMPLICIT_TYPE: {
-        MuonType *semisolution[2] = {};
+        MuonType *semi[2] = {};
 
-        if ((semisolution[cursor.charge] = reduce_implicit_type(
-                 inductor, cursor))
+        if ((semi[cursor.charge] = reduce_implicit_type(inductor, cursor))
             == NULL)
           return NULL;
 
         Attitude invert = attitude_invert(cursor);
-        if ((semisolution[invert.charge] = type_semisolution(inductor, invert))
-            == NULL)
+        if ((semi[invert.charge] = type_semisolution(inductor, invert)) == NULL)
           goto next;
 
-        result = implicit_solution(inductor, semisolution);
+        result = implicit_solution(inductor, semi);
         break;
       }
 
