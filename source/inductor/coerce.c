@@ -138,8 +138,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
       // We know that both source and b are implicit types, so just create the
       // edge source ⇒ b. We don't have to propagate the closure backward to
-      // each a | ∃(a ⇒ source) and is an implicit type, as each such a should
-      // have been seen earlier.
+      // each implicit a | ∃(a ⇒ source), as each such a should have been seen
+      // earlier.
       if (redirect(inductor, source, b, target) == -1)
         return -1;
     }
