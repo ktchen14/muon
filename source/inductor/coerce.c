@@ -116,17 +116,49 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
       MuonType *a = a_rule->source;
 
-      // If a isn't an implicit type, then just coerce a ⇒ target
       if (!is_implicit_type(a)) {
-        if (coerce(inductor, a, target) == -1)
+        // The edge a ⇒ target is indirect, through source, if target's
+        // reduction traverses the edge source ⇒ target, i.e. when source's
+        // rank ≤ target
+        if (source->rank <= target->rank) {
+          if (coerce_indirect(inductor, a, target, source) == -1)
+            return -1;
+        } else if (coerce(inductor, a, target) == -1)
           return -1;
         continue;
       }
 
       // We know that both a and target are implicit types, so just create the
       // edge a ⇒ target.
-      if (redirect(inductor, a, target, source) == -1)
+      // If a is target or already reaches it, then closure already has a ⇒ b
+      // for each b | ∃(target ⇒ b)
+      if (a == target)
+        continue;
+
+      if (rule_search(inductor, a, target) != NULL)
+        continue;
+
+      Rule *rule;
+      if ((rule = rule_insert(inductor, a, target)) == NULL)
         return -1;
+
+      // Whether the edge a ⇒ target is redundant, and so indirect through
+      // source, depends on which reduction includes it:
+      //
+      // - If a's rank ≤ target's, then a reduction of target will include a.
+      //   The edge is redundant only if target will already include a
+      //   through source. This occurs when source's rank lies between a's
+      //   and target's.
+      // - If target's rank ≤ a's, then a reduction of a will include target.
+      //   The edge is redundant only if a will already include target
+      //   through source. This occurs when source's rank lies between
+      //   target's and a's.
+      //
+      // Either way, the edge is indirect when source's rank lies between a's
+      // and target's.
+      if (a->rank <= source->rank && source->rank <= target->rank ||
+          target->rank <= source->rank && source->rank <= a->rank)
+        rule->tag = INDIRECT_RULE, rule->center = source;
 
       // Then, ∀(b) | ∃(target ⇒ b), if b is an implicit type, we also have to
       // create the edge a ⇒ b to maintain closure.
@@ -137,8 +169,21 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         if (!is_implicit_type(b))
           continue;
 
-        if (redirect(inductor, a, b, target) == -1)
+        if (a == b)
+          continue;
+
+        if (rule_search(inductor, a, b) != NULL)
+          continue;
+
+        Rule *rule;
+        if ((rule = rule_insert(inductor, a, b)) == NULL)
           return -1;
+
+        // As with a ⇒ target, the edge a ⇒ b is indirect, through target,
+        // when target's rank lies between a's and b's
+        if (a->rank <= target->rank && target->rank <= b->rank ||
+            b->rank <= target->rank && target->rank <= a->rank)
+          rule->tag = INDIRECT_RULE, rule->center = target;
       }
     }
 
