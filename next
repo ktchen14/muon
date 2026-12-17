@@ -1,0 +1,188 @@
+## Task: keep the full closure in `coerce()`, with adjustment rules
+
+Files: `source/inductor/common.h`, `source/inductor/coerce.c`, `source/inductor/adjust.c`, `source/inductor/reduce.c`, `source/inductor/common.c`. Change only what's described here. C23, 2-space indent, `_Bool`, `goto except` style as in the surrounding code.
+
+### Background
+
+- An edge `x ⇒ y` means x <: y.
+- **Closure is kept explicitly.** For every implicit type m, every rule `x ⇒ m` and every rule `m ⇒ y` must have a rule `x ⇒ y`, or a queued coerce that will create it. Every coerce must leave a rule that can be found later. Codegen will recover a coercion by following centers.
+- **The tags:**
+  - `INDIRECT_RULE x ⇒ y` with center m means `x ⇒ m` and `m ⇒ y` both exist.
+  - New: `ADJUST_RULE x ⇒ y` with center c means the same thing, a chain `x ⇒ c ⇒ y`. The difference is that its content is carried by realized edges elsewhere. A later walk that meets an ADJUST rule only records rules and never coerces.
+- **Rank invariant:** every type adjacent to an implicit type T is implicit or has rank ≤ T.rank. ADJUST rules are exempt; they deliberately connect an implicit type to an original of higher rank.
+- **Skolem steps are not rules.** The step between a skolem and its bound (`ρ ⇒ meet(ρ)`, `join(ρ) ⇒ ρ`) is built into the algorithm, and codegen follows it implicitly.
+
+### 1. `common.h`
+
+- Add `ADJUST_RULE` to `RuleTag`.
+- Update the comment on `center` to say it is used by `INDIRECT_RULE` and `ADJUST_RULE`.
+- Add a helper next to `indirect_rule`:
+
+```c
+static inline const Rule *adjust_rule(
+    Inductor *inductor, MuonType *source, MuonType *target, MuonType *center) {
+  Rule *rule;
+  if ((rule = rule_insert(inductor, source, target)) == NULL)
+    return NULL;
+  rule->tag = ADJUST_RULE;
+  rule->center = center;
+  return rule;
+}
+```
+
+### 2. `reduce.c`, `is_bound_rule`
+
+Return 0 for `ADJUST_RULE` as well as `INDIRECT_RULE`. Neither one contributes a bound.
+
+### 3. `common.c`, DOT debug output
+
+Optionally give `ADJUST_RULE` edges their own style (for example dashed), next to the gray used for `INDIRECT_RULE`.
+
+### 4. `adjust.c`
+
+In `adjust_step`, the `MuonInstanceType` case must call `adjustment_edge(adjuster, attitude, result)` after creating the result, like the core, join, meet and scheme cases do. Do not add an edge in the skolem case; skolem decay stays edge-free by design.
+
+### 5. `coerce.c`, `coerce_step`
+
+Replace the three blocks that handle implicit types with the code below. Keep everything else in `coerce_step` unchanged, including the existing prelude (`source == target` and `rule_search(source, target)`); it serves as the initial `search(s, t)` in each case.
+
+Notation, with s = `source` and t = `target`:
+- `search(x, y)` is `rule_search(inductor, x, y)`.
+- `insert x ⇒ y` is `rule_insert`. `ADJUST(c)` and `INDIRECT(c)` mean `adjust_rule` and `indirect_rule` with center c.
+- `implicit(x)` is `is_implicit_type(x)`.
+- `coerce(x, y)` is the queuing `coerce()`.
+- "each rule w with target s" is `rule_iterator(inductor, (Attitude) {s, 0})`.
+- "each rule w with source t" is `rule_iterator(inductor, (Attitude) {t, 1})`.
+- Every call that can fail returns -1 on failure, as the current code does.
+
+**Case 1: s implicit, t not implicit**
+```c
+t' = adjust(t, s.rank, 1);
+
+if (t' == t) {
+  insert s ⇒ t;
+} else {
+  // s ⇒ t is the chain s ⇒ t' ⇒ t
+  insert s ⇒ t ADJUST(t');
+
+  // The realized edge. Its walk closes each predecessor of s against t'.
+  coerce(s, t');
+}
+
+for (each rule w with target s) {
+  p = w.source;
+  if (p == t || search(p, t))
+    continue;
+
+  if (t' != t || w is ADJUST)
+    insert p ⇒ t ADJUST(s);
+  else if (implicit(p) && t.rank ≤ p.rank)
+    insert p ⇒ t INDIRECT(s);
+  else
+    coerce(p, t);
+}
+```
+
+**Case 2: s not implicit, t implicit (exact mirror of case 1)**
+```c
+s' = adjust(s, t.rank, 0);
+
+if (s' == s) {
+  insert s ⇒ t;
+} else {
+  // s ⇒ t is the chain s ⇒ s' ⇒ t
+  insert s ⇒ t ADJUST(s');
+
+  // The realized edge. Its walk closes s' against each successor of t.
+  coerce(s', t);
+}
+
+for (each rule w with source t) {
+  q = w.target;
+  if (q == s || search(s, q))
+    continue;
+
+  if (s' != s || w is ADJUST)
+    insert s ⇒ q ADJUST(t);
+  else if (implicit(q) && s.rank ≤ q.rank)
+    insert s ⇒ q INDIRECT(t);
+  else
+    coerce(s, q);
+}
+```
+
+**Case 3: s and t implicit**
+```c
+insert s ⇒ t;
+
+// Column: each predecessor a of s against t
+for (each rule wa with target s) {
+  a = wa.source;
+  if (a == t || search(a, t))
+    continue;
+
+  if (wa is ADJUST)
+    insert a ⇒ t ADJUST(s);
+  else if (implicit(a) || a.rank ≤ t.rank)
+    insert a ⇒ t INDIRECT(s);
+  else
+    coerce(a, t);   // its walk pairs a with each successor of t
+}
+
+// Row: s against each successor b of t
+for (each rule wb with source t) {
+  b = wb.target;
+  if (b == s || search(s, b))
+    continue;
+
+  if (wb is ADJUST)
+    insert s ⇒ b ADJUST(t);
+  else if (implicit(b) || b.rank ≤ s.rank)
+    insert s ⇒ b INDIRECT(t);
+  else {
+    coerce(s, b);   // its walk pairs each predecessor of s with b
+    continue;
+  }
+
+  // s ⇒ b was just inserted, so no walk pairs b with the predecessors of s
+  for (each rule wa with target s) {
+    a = wa.source;
+
+    // a ⇒ t was coerced, so that walk pairs a with b
+    if (!(wa is ADJUST || implicit(a) || a.rank ≤ t.rank))
+      continue;
+
+    if (a == b || search(a, b))
+      continue;
+
+    if (wa is ADJUST || wb is ADJUST)
+      insert a ⇒ b ADJUST(s);
+    else if (implicit(a) && implicit(b)
+          || implicit(a) && b.rank ≤ a.rank
+          || implicit(b) && a.rank ≤ b.rank)
+      insert a ⇒ b INDIRECT(s);
+    else
+      coerce(a, b);
+  }
+}
+```
+
+Implementation notes:
+- **`w` is the iterated `const Rule *`.** Test `w->tag == ADJUST_RULE`.
+- **Insertions during a walk.** In case 3, the inner walk over the rules with target s runs while rules are being inserted. None of the inserted rules has target s, so the walk is unaffected.
+- **Remove the old comment.** The comment in today's case 3 claiming explicit a's and b's are reached "by way of" other rules no longer applies.
+- **The `} if (coerce(...` at the old case 3 (coerce.c:142) disappears.** It was a missing `else`.
+
+### 6. Verify
+
+```bash
+cmake --build build
+```
+
+```bash
+ctest --test-dir build
+```
+
+Report any test whose result changes, with its output. Do not modify tests to make them pass.
+
+---

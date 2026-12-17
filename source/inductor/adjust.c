@@ -196,9 +196,6 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         if ((join_type = join_type_activate(object)) == NULL)
           goto except;
         result = &join_type->as_type;
-
-        if (adjustment_edge(adjuster, attitude, result) == NULL)
-          goto except;
         break;
       }
 
