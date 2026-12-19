@@ -202,6 +202,13 @@ static inline Rule *rule_insert(Inductor *inductor,
     return NULL;
   inductor->edge = edge;
 
+  // The rule gives each implicit type at one end a vertex at the other end
+  MuonImplicitType *implicit_type;
+  if ((implicit_type = muon_type_cast(source, implicit_type)) != NULL)
+    implicit_type_header(implicit_type)->target_length++;
+  if ((implicit_type = muon_type_cast(target, implicit_type)) != NULL)
+    implicit_type_header(implicit_type)->source_length++;
+
   // A rehash can move the rule, so find it again
   Rule *result;
   for (size_t i = 0; (result = hash_at(edge, rule.hash, i)) != NULL; i++) {

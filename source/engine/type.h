@@ -102,6 +102,10 @@ static inline ImplicitTypeHeader *implicit_type_header(MuonImplicitType *type) {
 #pragma GCC diagnostic pop
 }
 
+static inline size_t vertex_length(MuonImplicitType *type, _Bool charge) {
+  return implicit_type_header(type)->vertex_length[charge];
+}
+
 /// Return the cursor of the @a attitude
 [[gnu::const, gnu::returns_nonnull]]
 static inline struct TypeCursor *type_cursor(Attitude attitude) {
