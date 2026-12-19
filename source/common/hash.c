@@ -7,7 +7,6 @@
 #include <errno.h>
 #include <stdckdint.h>
 #include <stddef.h>
-#include <stdlib.h>
 #include <string.h>
 
 HashVector(void) hash_allocate(size_t member, size_t volume) {
@@ -19,23 +18,6 @@ HashVector(void) hash_allocate(size_t member, size_t volume) {
     return NULL;
   return memset(result, 0, member * volume);
 }
-
-// HashVector *hash_vector(size_t volume) {
-//   assert((volume & volume - 1) == 0);
-//
-//   size_t size = volume;
-//   if (struct_size_overflow(HashVector, item, &size))
-//     return errno = ENOMEM, NULL;
-//
-//   HashVector *result;
-//   if ((result = malloc(size)) == NULL)
-//     return NULL;
-//   *result = (HashVector) {.volume = volume};
-//   for (size_t i = 0; i < volume; i++)
-//     result->item[i] = (struct HashItem) {};
-//
-//   return result;
-// }
 
 HashVector(void) hash_insert_rehash(
     HashVector(void) vector, size_t member, const void *object, size_t i) {

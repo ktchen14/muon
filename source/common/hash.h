@@ -68,48 +68,6 @@ static constexpr Hash HASH_ZERO = UINT32_C(2166136261);
   (typeof(vector)) hash_at((vector), sizeof(*(vector)), (hash), (i)) \
 )
 
-// typedef struct {
-//   size_t volume;
-//   size_t length;
-//
-//   struct HashItem {
-//     Hash hash;
-//     const void *object;
-//   } item[];
-// } HashVector;
-//
-// [[gnu::malloc]] HashVector *hash_vector(size_t volume);
-
-// [[gnu::nonnull]] static inline const void *hash_search(
-//     const HashVector *vector, Hash hash, size_t *offset) {
-//   for (struct HashItem next;; (*offset)++) {
-//     size_t i = hash + *offset & vector->volume - 1;
-//
-//     if ((next = vector->item[i]).object == NULL)
-//       return NULL;
-//
-//     if ((i - next.hash & vector->volume - 1) < *offset)
-//       return NULL;
-//
-//     if (next.hash == hash)
-//       return next.object;
-//   }
-// }
-//
-// [[gnu::nonnull, gnu::pure]] static inline size_t hash_slot(
-//     const HashVector *vector, Hash hash, size_t i) {
-//   size_t offset = i - hash & vector->volume - 1;
-//   for (struct HashItem next;; offset++) {
-//     size_t i = hash + offset & vector->volume - 1;
-//
-//     if ((next = vector->item[i]).object == NULL)
-//       return i;
-//
-//     if ((i - next.hash & vector->volume - 1) < offset)
-//       return i;
-//   }
-// }
-
 /// Insert the @a object into the @a vector at offset @a i from its hash
 [[gnu::nonnull]] static inline HashVector(void) hash_insert(
     HashVector(void) vector, size_t member, const void *object, size_t i) {
@@ -145,23 +103,5 @@ static constexpr Hash HASH_ZERO = UINT32_C(2166136261);
 #define hash_insert(vector, object, i) ( \
   (typeof(vector)) hash_insert((vector), sizeof(*(vector)), (object), (i)) \
 )
-
-// /// Insert the @a stator into the @a engine at the @a offset
-// [[gnu::nonnull]] static inline HashVector *hash_insert(
-//     HashVector *vector, Hash hash, const void *object, size_t offset) {
-//   HashVector *hash_rehash(HashVector *vector, Hash hash, size_t *i) //-
-//     MUON_HINT_SUFFIX(nonnull);
-//
-//   size_t i;
-//   if (vector->length < vector->volume / 8 * 7)
-//     i = hash + offset & vector->volume - 1;
-//   else if ((vector = hash_rehash(vector, hash, &i)) == NULL)
-//     return NULL;
-//
-//   struct HashItem next = {hash, object};
-//   while ((next = MOVE(vector->item[i], next)).object != NULL)
-//     i = hash_slot(vector, next.hash, i + 1);
-//   return vector->length++, vector;
-// }
 
 #endif /* MUON_COMMON_HASH_I */
