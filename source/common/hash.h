@@ -7,6 +7,7 @@
 #include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef size_t Hash;
 
@@ -46,24 +47,26 @@ static constexpr Hash HASH_ZERO = UINT32_C(2166136261);
 
 [[gnu::malloc]] HashVector(void) hash_allocate(size_t member, size_t volume);
 
+/// Return the object at offset @a i from the @a hash in the @a vector
 [[gnu::nonnull]] static inline void *hash_at(
     HashVector(void) vector, size_t member, Hash hash, size_t i) {
-  assert(member % _Alignof(Hash) == 0);
+  assert(member % sizeof(Hash) == 0);
+  Hash (*data)[member / sizeof(Hash)] = vector;
 
   size_t j = hash + i & vector_volume(vector) - 1;
 
-  char (*data)[member] = vector;
-  void *item = __builtin_assume_aligned(data[j], _Alignof(Hash));
-
   Hash next;
-  if ((next = *(Hash *) item) == 0)
+  if ((next = *data[j]) == 0)
     return NULL;
 
   if ((j - next & vector_volume(vector) - 1) < i)
     return NULL;
-
-  return item;
+  return data[j];
 }
+
+#define hash_at(vector, hash, i) ( \
+  (typeof(vector)) hash_at((vector), sizeof(*(vector)), (hash), (i)) \
+)
 
 // typedef struct {
 //   size_t volume;
@@ -77,52 +80,88 @@ static constexpr Hash HASH_ZERO = UINT32_C(2166136261);
 //
 // [[gnu::malloc]] HashVector *hash_vector(size_t volume);
 
-[[gnu::nonnull]] static inline const void *hash_search(
-    const HashVector *vector, Hash hash, size_t *offset) {
-  for (struct HashItem next;; (*offset)++) {
-    size_t i = hash + *offset & vector->volume - 1;
+// [[gnu::nonnull]] static inline const void *hash_search(
+//     const HashVector *vector, Hash hash, size_t *offset) {
+//   for (struct HashItem next;; (*offset)++) {
+//     size_t i = hash + *offset & vector->volume - 1;
+//
+//     if ((next = vector->item[i]).object == NULL)
+//       return NULL;
+//
+//     if ((i - next.hash & vector->volume - 1) < *offset)
+//       return NULL;
+//
+//     if (next.hash == hash)
+//       return next.object;
+//   }
+// }
+//
+// [[gnu::nonnull, gnu::pure]] static inline size_t hash_slot(
+//     const HashVector *vector, Hash hash, size_t i) {
+//   size_t offset = i - hash & vector->volume - 1;
+//   for (struct HashItem next;; offset++) {
+//     size_t i = hash + offset & vector->volume - 1;
+//
+//     if ((next = vector->item[i]).object == NULL)
+//       return i;
+//
+//     if ((i - next.hash & vector->volume - 1) < offset)
+//       return i;
+//   }
+// }
 
-    if ((next = vector->item[i]).object == NULL)
-      return NULL;
+/// Insert the @a object into the @a vector at offset @a i from its hash
+[[gnu::nonnull]] static inline HashVector(void) hash_insert(
+    HashVector(void) vector, size_t member, const void *object, size_t i) {
+  [[gnu::nonnull]] HashVector(void) hash_insert_rehash(
+      HashVector(void) vector, size_t member, const void *object, size_t i);
 
-    if ((i - next.hash & vector->volume - 1) < *offset)
-      return NULL;
+  assert(member % sizeof(Hash) == 0);
+  Hash (*data)[member / sizeof(Hash)] = vector;
 
-    if (next.hash == hash)
-      return next.object;
+  size_t volume = vector_volume(vector);
+
+  if (vector_length(vector) >= volume - volume / 8)
+    return hash_insert_rehash(vector, member, object, i);
+
+  Hash hash = *(const Hash *) {object};
+  assert(hash != 0);
+
+  size_t j = i = hash + i & volume - 1;
+  while (*data[j] != 0)
+    j = j + 1 & volume - 1;
+
+  if (j < i) {
+    memmove(data[1], data[0], j * member);
+    memcpy(data[0], data[volume - 1], member);
+    j = volume - 1;
   }
+  memmove(data[i + 1], data[i], (j - i) * member);
+  memcpy(data[i], object, member);
+
+  return vector_length(vector)++, vector;
 }
 
-[[gnu::nonnull, gnu::pure]] static inline size_t hash_slot(
-    const HashVector *vector, Hash hash, size_t i) {
-  size_t offset = i - hash & vector->volume - 1;
-  for (struct HashItem next;; offset++) {
-    size_t i = hash + offset & vector->volume - 1;
+#define hash_insert(vector, object, i) ( \
+  (typeof(vector)) hash_insert((vector), sizeof(*(vector)), (object), (i)) \
+)
 
-    if ((next = vector->item[i]).object == NULL)
-      return i;
-
-    if ((i - next.hash & vector->volume - 1) < offset)
-      return i;
-  }
-}
-
-/// Insert the @a stator into the @a engine at the @a offset
-[[gnu::nonnull]] static inline HashVector *hash_insert(
-    HashVector *vector, Hash hash, const void *object, size_t offset) {
-  HashVector *hash_rehash(HashVector *vector, Hash hash, size_t *i) //-
-    MUON_HINT_SUFFIX(nonnull);
-
-  size_t i;
-  if (vector->length < vector->volume / 8 * 7)
-    i = hash + offset & vector->volume - 1;
-  else if ((vector = hash_rehash(vector, hash, &i)) == NULL)
-    return NULL;
-
-  struct HashItem next = {hash, object};
-  while ((next = MOVE(vector->item[i], next)).object != NULL)
-    i = hash_slot(vector, next.hash, i + 1);
-  return vector->length++, vector;
-}
+// /// Insert the @a stator into the @a engine at the @a offset
+// [[gnu::nonnull]] static inline HashVector *hash_insert(
+//     HashVector *vector, Hash hash, const void *object, size_t offset) {
+//   HashVector *hash_rehash(HashVector *vector, Hash hash, size_t *i) //-
+//     MUON_HINT_SUFFIX(nonnull);
+//
+//   size_t i;
+//   if (vector->length < vector->volume / 8 * 7)
+//     i = hash + offset & vector->volume - 1;
+//   else if ((vector = hash_rehash(vector, hash, &i)) == NULL)
+//     return NULL;
+//
+//   struct HashItem next = {hash, object};
+//   while ((next = MOVE(vector->item[i], next)).object != NULL)
+//     i = hash_slot(vector, next.hash, i + 1);
+//   return vector->length++, vector;
+// }
 
 #endif /* MUON_COMMON_HASH_I */
