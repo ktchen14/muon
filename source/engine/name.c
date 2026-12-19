@@ -16,7 +16,7 @@ MuonName *muon_name(
     MuonEngine *restrict engine,
     size_t length,
     const char text[restrict static length]) {
-  Hash hash = name_hash(hash_string(text, length));
+  Hash hash = name_hash((hash_object)(text, length));
 
   MuonName *next;
   size_t i = 0;

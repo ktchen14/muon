@@ -68,7 +68,7 @@ MuonRecordCore *record_core_activate(struct MuonRecordCore *core) {
 
   Hash hash = HASH_ZERO;
   for (size_t i = 0; i < core->argc; i++)
-    hash = hash_extend(hash, core->argv[i]);
+    hash = hash_continue(hash, core->argv[i]);
   hash = core_hash(MUON_RECORD_CORE, hash);
 
   MuonRecordCore *next;

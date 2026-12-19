@@ -8,37 +8,37 @@
 
 typedef size_t Hash;
 
-#if SIZE_MAX > UINT32_C(4294967295)
-#define HASH_ZERO UINT64_C(14695981039346656037)
+#if SIZE_MAX > UINT32_MAX
+static constexpr Hash HASH_ZERO = UINT64_C(14695981039346656037);
 #else
-#define HASH_ZERO UINT32_C(2166136261)
+static constexpr Hash HASH_ZERO = UINT32_C(2166136261);
 #endif
 
 /// Extend the @a hash code with the @a data of size @a size
 [[gnu::nonnull, gnu::pure]] static inline Hash hash_continue(
     Hash hash, const void *data, size_t size) {
-#if SIZE_MAX > UINT32_C(4294967295)
-  static const Hash offset = UINT64_C(1099511628211);
+#if SIZE_MAX > UINT32_MAX
+  static constexpr Hash offset = UINT64_C(1099511628211);
 #else
-  static const Hash offset = UINT32_C(16777619);
+  static constexpr Hash offset = UINT32_C(16777619);
 #endif
   for (size_t i = 0; i < size; i++)
-    hash = (hash ^ (const char *) {data}[i]) * offset;
+    hash = (hash ^ (const unsigned char *) {data}[i]) * offset;
   return hash;
 }
 
 /// Extend the @a hash code with the @a object
-#define hash_extend(hash, object) \
+#define hash_continue(hash, object) \
   hash_continue((hash), &(object), sizeof(object))
 
-/// Return the hash code of the @a data of size @a size
-[[gnu::nonnull, gnu::pure]] static inline Hash hash_string(
+/// Return the @a hash code of the @a data of size @a size
+[[gnu::nonnull, gnu::pure]] static inline Hash hash_object(
     const void *data, size_t size) {
-  return hash_continue(HASH_ZERO, data, size);
+  return (hash_continue)(HASH_ZERO, data, size);
 }
 
 /// Return the hash code of the @a object
-#define hash_object(object) hash_string(&(object), sizeof(object))
+#define hash_object(object) hash_object(&(object), sizeof(object))
 
 typedef struct {
   size_t volume;

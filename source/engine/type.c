@@ -52,7 +52,7 @@ MuonBoundType *muon_bound_type(MuonEngine *engine, size_t rise, size_t index) {
   assert(rise > 0);
 
   Hash hash = hash_object(rise);
-  hash = hash_extend(hash, index);
+  hash = hash_continue(hash, index);
   hash = type_hash(MUON_BOUND_TYPE, hash);
 
   MuonBoundType *next;
@@ -203,7 +203,7 @@ MuonCoreType *core_type_activate(struct MuonCoreType *type) {
   Hash hash = hash_object(type->core);
   for (size_t i = 0; i < core_argc(type->core); i++) {
     MuonCoreMember member = core_at(type->core, i);
-    hash = hash_extend(hash, type->argv[member.i]);
+    hash = hash_continue(hash, type->argv[member.i]);
   }
   hash = type_hash(MUON_CORE_TYPE, hash);
 
@@ -261,7 +261,7 @@ MuonJoinType *join_type_activate(struct MuonJoinType *type) {
 
   Hash hash = HASH_ZERO;
   for (size_t i = 0; i < type->argc; i++)
-    hash = hash_extend(hash, type->argv[i]);
+    hash = hash_continue(hash, type->argv[i]);
   hash = type_hash(MUON_JOIN_TYPE, hash);
 
   MuonJoinType *next;
@@ -316,7 +316,7 @@ MuonMeetType *meet_type_activate(struct MuonMeetType *type) {
 
   Hash hash = HASH_ZERO;
   for (size_t i = 0; i < type->argc; i++)
-    hash = hash_extend(hash, type->argv[i]);
+    hash = hash_continue(hash, type->argv[i]);
   hash = type_hash(MUON_MEET_TYPE, hash);
 
   MuonMeetType *next;
@@ -415,9 +415,9 @@ MuonSchemeType *scheme_type_activate(struct MuonSchemeType *type) {
   // Matching is by name, so the names are part of the key
   Hash hash = hash_object(type->matter);
   for (size_t i = 0; i < type->argc; i++) {
-    hash = hash_extend(hash, type->argv[i].name);
-    hash = hash_extend(hash, type->argv[i].join);
-    hash = hash_extend(hash, type->argv[i].meet);
+    hash = hash_continue(hash, type->argv[i].name);
+    hash = hash_continue(hash, type->argv[i].join);
+    hash = hash_continue(hash, type->argv[i].meet);
   }
   hash = type_hash(MUON_SCHEME_TYPE, hash);
 
