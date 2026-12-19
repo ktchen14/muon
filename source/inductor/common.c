@@ -14,8 +14,8 @@ MuonInductor *muon_induce_initialize(
     const MuonModule *module) {
   assert(detect_result(detect)->engine == opaque);
 
-  HashVector(Rule) edge;
-  if ((edge = hash_allocate(Rule, 1024)) == NULL)
+  HashVector(Rule) rule;
+  if ((rule = hash_allocate(Rule, 1024)) == NULL)
     return NULL;
 
   HashVector(Bound) bound;
@@ -30,7 +30,7 @@ MuonInductor *muon_induce_initialize(
     .engine = opaque,
     .detect = detect_result(detect),
     .module = module,
-    .edge = edge,
+    .rule = rule,
     .bound = bound,
     .adjustment = adjustment,
   };
@@ -62,15 +62,15 @@ void (inductor_debug)( //-
 
   MuonType *roster[as_engine(inductor->engine)->type_number] = {};
 
-  for (size_t i = 0; i < vector_volume(inductor->edge); i++) {
-    Rule edge = inductor->edge[i];
-    if (edge.hash == 0)
+  for (size_t i = 0; i < vector_volume(inductor->rule); i++) {
+    Rule rule = inductor->rule[i];
+    if (rule.hash == 0)
       continue;
 
-    MuonType *source_type = edge.source;
-    MuonType *target_type = edge.target;
+    MuonType *source_type = rule.source;
+    MuonType *target_type = rule.target;
 
-    if (args.hide & 1 << edge.tag)
+    if (args.hide & 1 << rule.tag)
       continue;
 
     for (size_t j = 0; j < 2; j++) {
@@ -119,7 +119,7 @@ void (inductor_debug)( //-
 
     debug("  Type%zu -> Type%zu [", source_type->id, target_type->id);
 
-    if (edge.tag == INDIRECT_RULE)
+    if (rule.tag == INDIRECT_RULE)
       debug("color=gray,");
 
     debug("];\n");

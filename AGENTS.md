@@ -125,7 +125,7 @@ Constraints are represented as **rules** (edges) in a directed graph (`source/in
 - `tag`: `NORMAL_RULE` or `INDIRECT_RULE` (implied by a path through `center`, kept for transitive closure)
 - `reason`: the node that caused it (optional)
 
-**Rule table** (`Inductor.edge`, a `HashVector(Rule)` keyed by `rule_hash(source, target)`):
+**Rule table** (`Inductor.rule`, a `HashVector(Rule)` keyed by `rule_hash(source, target)`):
 - `rule_search(inductor, source, target)` returns the offset at which to insert the rule, or -1 if it's already there
 - `rule_insert(inductor, source, target, offset)` inserts at that offset; it's the only way a rule is added, and rules are never removed
 

@@ -69,7 +69,7 @@ struct Inductor {
   } *node;
 
   /// Each rule so far, by its source and target
-  HashVector(Rule) edge;
+  HashVector(Rule) rule;
 
   /// Each bound of each implicit type so far, by the implicit type, charge, and
   /// i
@@ -182,7 +182,7 @@ struct Inductor {
   Hash hash = rule_hash(source, target);
 
   Rule *rule;
-  for (*i = 0; (rule = hash_at(inductor->edge, hash, *i)) != NULL; (*i)++) {
+  for (*i = 0; (rule = hash_at(inductor->rule, hash, *i)) != NULL; (*i)++) {
     if (rule->hash == hash && rule->source == source && rule->target == target)
       return rule;
   }
@@ -201,10 +201,10 @@ static inline Rule *rule_insert(Inductor *inductor,
     .reason = inductor->reason,
   };
 
-  HashVector(Rule) edge;
-  if ((edge = hash_insert(inductor->edge, &rule, offset)) == NULL)
+  HashVector(Rule) vector;
+  if ((vector = hash_insert(inductor->rule, &rule, offset)) == NULL)
     return NULL;
-  inductor->edge = edge;
+  inductor->rule = vector;
 
   MuonImplicitType *implicit_type;
 
