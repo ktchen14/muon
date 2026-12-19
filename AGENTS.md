@@ -99,78 +99,87 @@ The type system is based on **Algebraic Subtyping** using the **SimpleSub** algo
 
 ### Key Concepts
 
-**Types** (`header/muon/engine/type.h`): Every type has a `tag`, `id`, and `scheme` pointer indicating which scheme scope it belongs to (`NULL` = outermost static scope).
+**Types** (`header/muon/engine/type.h`): Every type has a `tag`, `id`, `rank` (the deepest scope of what's free in it: for an implicit type, a skolem type or an instantiation site, its own rank), and `rise` (how far out the bound types in it point; 0 if closed). Ranks count the ∀ bodies that are open, so the static scope is rank 0.
 
 | Type | Tag | Description |
 |------|-----|-------------|
+| `MuonBoundType` | `MUON_BOUND_TYPE` | A bound variable inside a scheme type, by `rise` and `index` |
 | `MuonCoreType` | `MUON_CORE_TYPE` | Structural types (functions, records, etc.) with variance per member |
 | `MuonImplicitType` | `MUON_IMPLICIT_TYPE` | Inference variables (unknowns) |
-| `MuonVariableType` | `MUON_VARIABLE_TYPE` | Bound scheme variables (`u` in `∀(u: ...)`) with `join`/`meet` bounds |
-| `MuonJoinType` | `MUON_JOIN_TYPE` | Union types (∨); empty = ⊥ |
-| `MuonMeetType` | `MUON_MEET_TYPE` | Intersection types (∧); empty = ⊤ |
-| `MuonSchemeType` | `MUON_SCHEME_TYPE` | Polymorphic type with bound variables and a `matter` (body type) |
+| `MuonInstanceType` | `MUON_INSTANCE_TYPE` | An instantiation site, `Instance(matter)`: only ever a constraint target |
+| `MuonJoinType` | `MUON_JOIN_TYPE` | Union types (⊔); empty = ⊥ |
+| `MuonMeetType` | `MUON_MEET_TYPE` | Intersection types (⊓); empty = ⊤ |
+| `MuonSchemeType` | `MUON_SCHEME_TYPE` | Polymorphic type with binders (each with `join`/`meet` bounds) and a `matter` |
+| `MuonSkolemType` | `MUON_SKOLEM_TYPE` | A rigid variable made by opening a scheme, with `join`/`meet` bounds |
+
+**Type headers** (`source/engine/type.h`): every type is allocated behind a mutable `TypeHeader` (traversal scratch: `type_cursor`, `type_series`). An implicit type also has an `ImplicitTypeHeader` in front of that, holding `source_length` and `target_length` (`vertex_length[charge]`), found with `implicit_type_header()`.
 
 **Attitude** (`source/engine/type.h`): A `(type, charge)` pair. Charge 0 = positive/covariant, charge 1 = negative/contravariant. Variance flips charge: `charge ^ member.variance`.
 
 ### Constraint Graph
 
-Constraints are represented as **rules** (edges) in a directed graph stored in `Inductor.edge[]`.
+Constraints are represented as **rules** (edges) in a directed graph (`source/inductor/common.h`).
 
-**Rule structure** (`source/inductor/common.h`):
-- `source ⇒ target` means `source <: target`
-- `locked[2]`: polarity-dependent visibility. `locked[0]` hides from charge-0 iteration; `locked[1]` hides from charge-1 iteration
-- `tag`: `NORMAL_RULE`, `REJECTED_RULE`, `INDIRECT_RULE` (transitive), `JOIN_RULE`
-- `instance`: if non-NULL, this rule connects a scheme variable to its instance
+**Rule** (`Rule`):
+- `source ⇒ target` means `source <: target`; `vertex[0]` is the source and `vertex[1]` the target
+- `tag`: `NORMAL_RULE` or `INDIRECT_RULE` (implied by a path through `center`, kept for transitive closure)
+- `reason`: the node that caused it (optional)
 
-**`rule_iterator(inductor, attitude)`** iterates edges incident on a type at a given charge, respecting `locked` bits. This is the primary polarity-aware traversal mechanism.
+**Rule table** (`Inductor.edge`, a `HashVector(Rule)` keyed by `rule_hash(source, target)`):
+- `rule_search(inductor, source, target)` returns the offset at which to insert the rule, or -1 if it's already there
+- `rule_insert(inductor, source, target, offset)` inserts at that offset; it's the only way a rule is added, and rules are never removed
 
-### Constraint Generation (`type_restrain` in `induce.c`)
+**Bound table** (`Inductor.bound`, a `HashVector(Bound)` keyed by `bound_hash(type, charge, i)`): for each implicit type at each charge, its rules in insertion order. When `rule_insert` adds `source ⇒ target`, an implicit target gets the source as its next bound at charge 0, and an implicit source gets the target as its next bound at charge 1. Iterate them by index:
 
-`type_restrain(inductor, source, target, reason)` adds a `source <: target` constraint:
-- **Implicit ⇒ explicit**: propagate to all predecessors of source
-- **Explicit ⇒ implicit**: propagate to all successors of target
+```c
+for (size_t i = 0; i < vertex_length(type, charge); i++) {
+  MuonType *vertex = bound_at(inductor, type, charge, i);
+```
+
+`vertex_length` is re-read on each pass, so a bound added during the loop is visited. Lookup is by `(type, charge, i)`, not by slot, so inserting during the loop is safe.
+
+### Constraint Generation (`coerce` in `coerce.c`)
+
+`coerce(inductor, source, target)` defers a `source <: target` constraint onto a stack; `coerce_type` drains it through `coerce_step`:
+- **Implicit ⇒ explicit**: propagate to each source of the implicit type
+- **Explicit ⇒ implicit**: propagate to each target of the implicit type
 - **Implicit ⇒ implicit**: full transitive closure of both sides
-- **Join source**: constrain each member
-- **Meet target**: constrain to each member
-- **Scheme source**: instantiate, then constrain the instance
+- **Join source** / **meet target**: constrain each member
+- **Skolem**: use its `meet` as a source, its `join` as a target
+- **Instance target**: instantiate a scheme source, then constrain it to the matter
 - **Core ⇒ Core**: match cores, recurse into members with variance
 
-`INDIRECT_RULE` edges maintain the transitive closure for implicit-to-implicit paths.
+**Rank invariant**: each type adjacent to an implicit type T is either an implicit type itself or has rank ≤ T. An explicit type is moved to the implicit type's rank with `adjust` (`adjust.c`) before it's related to it. `INDIRECT_RULE` edges maintain the transitive closure for implicit-to-implicit paths.
 
-### Scheme Instantiation (`scheme_instance` in `scheme.c`)
+### Schemes (`scheme.c`)
 
-Creates fresh implicit types for each bound variable in the scheme. Connects each scheme variable to its instance with a **locked** rule:
-- At positive charge: rule `scheme_var ⇒ instance`, `locked[0] = 1`
-- At negative charge: rule `instance ⇒ scheme_var`, `locked[1] = 1`
-
-The locking ensures scheme variable bounds don't flow through instance variables in the wrong polarity direction.
+- **Entering a ∀ body** (`scheme_entrance`): the rank goes up by one, and each binder becomes a fresh skolem type at that rank, with the binder's bounds. The opened matter is related to the scheme type by a rule.
+- **Instantiation** (`scheme_instance`): each binder becomes a fresh implicit type at the site's rank, and its bounds are coerced to it (`join <: α <: meet`).
 
 ### Three Kinds of Type Variables in a ∀
 
-| Kind                   | Created by                                | `scheme` pointer  | Polymorphism                                         |
-| ------                 | -----------                               | ----------------- | -------------                                        |
-| Scheme variables (`u`) | `∀(u: ...)` binding                       | current scheme    | Universally quantified, rigid                        |
-| `*` holes              | `*` in type annotation (`implicit_sign`)  | parent scheme     | Monomorphic to the scheme, solved during subsumption |
-| Inference variables    | Lambda params, etc. during body inference | current scheme    | Polymorphic to the scheme                            |
+| Kind                   | Created by                                | Rank                   | Polymorphism                                         |
+| ------                 | -----------                               | ---------------------- | -------------                                        |
+| Scheme variables (`u`) | `∀(u: ...)` binding                       | the body's rank        | Universally quantified, rigid (skolem types)         |
+| `*` holes              | `*` in type annotation (`implicit_sign`)  | the enclosing rank     | Monomorphic to the scheme, solved during subsumption |
+| Inference variables    | Lambda params, etc. during body inference | the body's rank        | Polymorphic to the scheme                            |
 
-The key invariant question (currently unsolved): when constraining `X <: u_inst` during subsumption, determining which `X` are valid depends on how polymorphic `X` is relative to the scheme — and different variable kinds within the same scheme have different effective polymorphism levels despite sharing the same `scheme` pointer.
+The key invariant question (currently unsolved): when constraining `X <: u` during subsumption, determining which `X` are valid depends on how polymorphic `X` is relative to the scheme.
 
 ### Coalescing (`reduce.c`)
 
 Each implicit type gets **two semisolutions** (one per charge), stored in `inductor->semisolution[type_id * 2 + charge]`.
 
-`reduce_implicit_type` collects bounds at a given charge via `rule_iterator`, simplifies (deduplicates, removes redundant types via `type_assess`), and produces a join. `implicit_solution` combines the two charge-specific solutions.
+`reduce_implicit_type` walks the implicit type's bounds at a given charge (with `bound_at`) and keeps those that pass `is_bound_rule`: not an implicit type of a higher rank, not a scheme type at charge 1, and not an `INDIRECT_RULE` (the tag is read from the rule, found with `rule_search`, only after the cheaper checks pass). It simplifies them (deduplicates, removes redundant types via `assess`) and produces a join. `implicit_solution` combines the two charge-specific solutions.
 
 `reduce_type` performs a depth-first traversal, computing semisolutions for implicit types and reconstructing concrete types with resolved children.
 
 ### Subsumption for ∀ Expressions
 
-In `scheme_expr_return` (`node.c`): after the body is inferred, `node_restrain(body, template_matter)` constrains the inferred body type against the scheme's declared type. After this, we need validity checks to reject:
+In `scheme_expr_return` (`node.c`): after the body is inferred, it's coerced against the opened matter of the scheme's declared type. After this, we need validity checks to reject:
 
-1. **Scheme variables acquiring concrete bounds**: e.g., `∀(u: u -> u) lambda x = 1` — `Integer` ends up as a lower bound of `u_inst`. Detected at constraint time: when a concrete type meets a scheme variable instance, check compatibility with the variable's declared bounds.
+1. **Scheme variables acquiring concrete bounds**: e.g., `∀(u: u -> u) lambda x = 1` — `Integer` ends up related to the skolem for `u`.
 
 2. **`*` holes depending on scheme-polymorphic variables**: e.g., `∀(u: u -> *) lambda x = x` — the `*` can't be resolved without mentioning `u`.
 
 3. **Retroactive generalization**: e.g., `∀(u: u -> u) g` where `g` is monomorphic — external inference variables get identified with scheme variables.
-
-Cases 2 and 3 can be detected with a **polarity-aware reachability walk** after subsumption, using `rule_iterator` (which already respects `locked` bits for polarity isolation).

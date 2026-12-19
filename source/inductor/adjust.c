@@ -53,7 +53,7 @@ static MuonType *adjustment_edge(
   MuonType *source = attitude.charge ? result : attitude.type;
   MuonType *target = attitude.charge ? attitude.type : result;
   size_t offset;
-  if ((offset = rule_search(inductor, source, target)) == -1)
+  if (rule_search(inductor, source, target, &offset) != NULL)
     return result;
   if (rule_insert(inductor, source, target, offset) == NULL)
     return NULL;

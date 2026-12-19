@@ -27,7 +27,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       return -1;
 
     size_t k;
-    if ((k = rule_search(inductor, source, target)) == -1)
+    if (rule_search(inductor, source, target, &k) != NULL)
       return 0;
 
     if (rule_insert(inductor, source, target, k) == NULL)
@@ -44,7 +44,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       // have to call coerce().
       if (is_implicit_type(next) && target->rank <= next->rank) {
         size_t k;
-        if ((k = rule_search(inductor, next, target)) == -1)
+        if (rule_search(inductor, next, target, &k) != NULL)
           continue;
 
         Rule *rule;
@@ -67,7 +67,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       return -1;
 
     size_t k;
-    if ((k = rule_search(inductor, source, target)) == -1)
+    if (rule_search(inductor, source, target, &k) != NULL)
       return 0;
 
     if (rule_insert(inductor, source, target, k) == NULL)
@@ -84,7 +84,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       // have to call coerce().
       if (is_implicit_type(next) && source->rank <= next->rank) {
         size_t k;
-        if ((k = rule_search(inductor, source, next)) == -1)
+        if (rule_search(inductor, source, next, &k) != NULL)
           continue;
 
         Rule *rule;
@@ -107,7 +107,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       return 0;
 
     size_t k;
-    if ((k = rule_search(inductor, source, target)) == -1)
+    if (rule_search(inductor, source, target, &k) != NULL)
       return 0;
 
     if (rule_insert(inductor, source, target, k) == NULL)
@@ -133,7 +133,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         continue;
 
       size_t k;
-      if ((k = rule_search(inductor, a, target)) == -1)
+      if (rule_search(inductor, a, target, &k) != NULL)
         continue;
 
       Rule *rule;
@@ -180,7 +180,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
           continue;
 
         size_t k;
-        if ((k = rule_search(inductor, a, b)) == -1)
+        if (rule_search(inductor, a, b, &k) != NULL)
           continue;
 
         Rule *rule;
@@ -213,7 +213,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         continue;
 
       size_t k;
-      if ((k = rule_search(inductor, source, b)) == -1)
+      if (rule_search(inductor, source, b, &k) != NULL)
         continue;
 
       Rule *rule;
@@ -240,7 +240,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return 0;
 
   size_t k;
-  if ((k = rule_search(inductor, source, target)) == -1)
+  if (rule_search(inductor, source, target, &k) != NULL)
     return 0;
 
   // Lossless: α ⊔ β <: target when α <: target and β <: target

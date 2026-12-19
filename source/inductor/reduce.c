@@ -61,29 +61,33 @@ static MuonType *implicit_solution(
   return semisolution[0];
 }
 
-/// Return whether the @a rule bounds the implicit type of the @a attitude, at
-/// its charge, with a type that its semisolution there is made from
+/// Return whether the @a vertex, a bound of the implicit type of the
+/// @a attitude at its charge, is a type that its semisolution there is made
+/// from
 [[gnu::nonnull, gnu::pure]] static _Bool is_bound_rule(
-    const Rule *rule, Attitude attitude) {
+    const Inductor *inductor, Attitude attitude, MuonType *vertex) {
   assert(is_implicit_type(attitude.type));
-
-  if (rule->vertex[!attitude.charge] != attitude.type)
-    return 0;
-
-  // It's implied by a path through its center, so the bound comes from there
-  if (rule->tag == INDIRECT_RULE)
-    return 0;
-
-  MuonType *bound = rule->vertex[attitude.charge];
 
   // An implicit type of a higher rank can mention a type that's out of scope
   // here, so it's never descended into. Each bound that reaches this type
   // through it is adjusted and drawn here directly instead.
-  if (is_implicit_type(bound) && bound->rank > attitude.type->rank)
+  if (is_implicit_type(vertex) && vertex->rank > attitude.type->rank)
     return 0;
 
   // An edge to a scheme type generalizes its matter
-  if (attitude.charge && bound->tag == MUON_SCHEME_TYPE)
+  if (attitude.charge && vertex->tag == MUON_SCHEME_TYPE)
+    return 0;
+
+  // At charge 0 the vertex is the rule's source; at charge 1 it's the target
+  MuonType *source = attitude.charge ? attitude.type : vertex;
+  MuonType *target = attitude.charge ? vertex : attitude.type;
+
+  size_t k;
+  const Rule *rule = rule_search(inductor, source, target, &k);
+  assert(rule != NULL);
+
+  // It's implied by a path through its center, so the bound comes from there
+  if (rule->tag == INDIRECT_RULE)
     return 0;
 
   return 1;
@@ -92,15 +96,15 @@ static MuonType *implicit_solution(
 /// Return the next type that the solution of the @a origin, at its charge, is
 /// made from, or a null attitude if there's none
 static Attitude solution_next(const Inductor *inductor, Attitude origin) {
-  if (!is_implicit_type(origin.type))
+  MuonImplicitType *implicit_type;
+  if ((implicit_type = muon_type_cast(origin.type, implicit_type)) == NULL)
     return type_at(origin, type_cursor(origin)->i++);
 
-  for (size_t i; (i = type_cursor(origin)->i++) < vector_volume(inductor->edge);) {
-    const Rule *rule = &inductor->edge[i];
-    if (rule->hash == 0)
-      continue;
-    if (is_bound_rule(rule, origin))
-      return (Attitude) {rule->vertex[origin.charge], origin.charge};
+  size_t length = vertex_length(implicit_type, origin.charge);
+  for (size_t i; (i = type_cursor(origin)->i++) < length;) {
+    MuonType *vertex = bound_at(inductor, implicit_type, origin.charge, i);
+    if (is_bound_rule(inductor, origin, vertex))
+      return (Attitude) {vertex, origin.charge};
   }
 
   return (Attitude) {};
@@ -238,7 +242,8 @@ static Vector(MuonType *) simplify(Vector(MuonType *) vector, _Bool charge) {
 /// Reduce the implicit type of the @a attitude to its semisolution at the
 /// attitude's charge
 static MuonType *reduce_implicit_type(Inductor *inductor, Attitude attitude) {
-  assert(is_implicit_type(attitude.type));
+  MuonImplicitType *implicit_type = muon_type_cast(attitude.type, implicit_type);
+  assert(implicit_type != NULL);
   MuonEngine *engine = inductor->engine;
 
   MuonType *result;
@@ -247,14 +252,12 @@ static MuonType *reduce_implicit_type(Inductor *inductor, Attitude attitude) {
 
   vector_length(inductor->vector) = 0;
 
-  for (size_t i = 0; i < vector_volume(inductor->edge); i++) {
-    const Rule *rule = &inductor->edge[i];
-    if (rule->hash == 0)
-      continue;
-    if (!is_bound_rule(rule, attitude))
+  for (size_t i = 0; i < vertex_length(implicit_type, attitude.charge); i++) {
+    MuonType *vertex = bound_at(inductor, implicit_type, attitude.charge, i);
+    if (!is_bound_rule(inductor, attitude, vertex))
       continue;
 
-    Attitude next = {rule->vertex[attitude.charge], attitude.charge};
+    Attitude next = {vertex, attitude.charge};
 
     // An implicit bound brings its semisolution at the same charge
     MuonType *type = is_implicit_type(next.type)
