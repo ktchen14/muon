@@ -137,12 +137,6 @@ struct Inductor {
   Vector(MuonType *) vector;
 };
 
-typedef struct {
-  const Inductor *inductor;
-  Attitude attitude;
-  size_t i;
-} RuleIterator;
-
 /// Return the hash code of a rule with the @a source and @a target
 [[gnu::const]] static inline Hash rule_hash(
     MuonType *source, MuonType *target) {
@@ -194,25 +188,6 @@ typedef struct {
       return -1;
   }
   return i;
-}
-
-[[gnu::nonnull]] static inline RuleIterator rule_iterator(
-    const Inductor *inductor, Attitude attitude) {
-  return (RuleIterator) {.inductor = inductor, .attitude = attitude};
-}
-
-[[gnu::nonnull]] static inline const Rule *rule_next(RuleIterator *it) {
-  _Bool charge = it->attitude.charge;
-  for (size_t i; (i = it->i++) < vector_volume(it->inductor->edge);) {
-    Rule *edge = &it->inductor->edge[i];
-    if (edge->hash == 0)
-      continue;
-    if (edge->vertex[!charge] != it->attitude.type)
-      continue;
-    return edge;
-  }
-
-  return NULL;
 }
 
 /// Insert the rule @a source ⇒ @a target into the @a inductor at the

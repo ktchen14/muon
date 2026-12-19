@@ -277,14 +277,16 @@ MuonType *adjust(
   MuonType *result;
   Attitude item;
   while (!attitude_isnull(item = series_pop(&adjuster.implicit, &result))) {
-    assert(is_implicit_type(item.type));
     assert(is_implicit_type(result));
+
+    MuonImplicitType *type = muon_type_cast(item.type, type);
+    assert(type != NULL);
 
     series_push(&adjuster.complete, item, result);
 
-    auto it = rule_iterator(inductor, item);
-    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
-      Attitude next = {rule->vertex[item.charge], item.charge};
+    for (size_t i = 0; i < vertex_length(type, item.charge); i++) {
+      MuonType *vertex = bound_at(inductor, type, item.charge, i);
+      Attitude next = {vertex, item.charge};
 
       if (!is_implicit_type(next.type)) {
         if ((next.type = adjust_step(&adjuster, next)) == NULL)
