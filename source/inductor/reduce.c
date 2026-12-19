@@ -95,8 +95,10 @@ static Attitude solution_next(const Inductor *inductor, Attitude origin) {
   if (!is_implicit_type(origin.type))
     return type_at(origin, type_cursor(origin)->i++);
 
-  for (size_t i; (i = type_cursor(origin)->i++) < inductor->rule_length;) {
+  for (size_t i; (i = type_cursor(origin)->i++) < vector_volume(inductor->edge);) {
     const Rule *rule = &inductor->edge[i];
+    if (rule->hash == 0)
+      continue;
     if (is_bound_rule(rule, origin))
       return (Attitude) {rule->vertex[origin.charge], origin.charge};
   }
@@ -245,8 +247,10 @@ static MuonType *reduce_implicit_type(Inductor *inductor, Attitude attitude) {
 
   vector_length(inductor->vector) = 0;
 
-  for (size_t i = 0; i < inductor->rule_length; i++) {
+  for (size_t i = 0; i < vector_volume(inductor->edge); i++) {
     const Rule *rule = &inductor->edge[i];
+    if (rule->hash == 0)
+      continue;
     if (!is_bound_rule(rule, attitude))
       continue;
 

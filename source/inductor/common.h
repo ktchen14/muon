@@ -29,6 +29,8 @@ typedef struct {
 
 /// An edge ⟨source ⇒ target⟩ in the type graph, i.e. source <: target
 typedef struct {
+  Hash hash;
+
   union {
     MUON_HINT(packed) struct {
       MuonType *source;
@@ -56,9 +58,8 @@ struct Inductor {
     MuonType *target;
   } *node;
 
-  size_t rule_length;
-  size_t rule_volume;
-  Rule *edge;
+  /// Each rule so far, by its source and target
+  HashVector(Rule) edge;
 
   /// Each adjustment made so far, by the attitude it was adjusted from (its
   /// root) and the rank it was adjusted to
@@ -128,12 +129,20 @@ typedef struct {
   size_t i;
 } RuleIterator;
 
-[[gnu::nonnull]] static inline const Rule *rule_search(
+/// Return the hash code of a rule with the @a source and @a target
+[[gnu::const]] static inline Hash rule_hash(
+    MuonType *source, MuonType *target) {
+  return hash_continue(hash_object(source), target) | ~((Hash) -1 >> 1);
+}
+
+[[gnu::nonnull]] static inline Rule *rule_search(
     const Inductor *inductor, MuonType *source, MuonType *target) {
-  for (size_t i = 0; i < inductor->rule_length; i++) {
-    Rule *edge = &inductor->edge[i];
-    if (edge->source == source && edge->target == target)
-      return edge;
+  Hash hash = rule_hash(source, target);
+
+  Rule *rule;
+  for (size_t i = 0; (rule = hash_at(inductor->edge, hash, i)) != NULL; i++) {
+    if (rule->hash == hash && rule->source == source && rule->target == target)
+      return rule;
   }
   return NULL;
 }
@@ -145,8 +154,10 @@ typedef struct {
 
 [[gnu::nonnull]] static inline const Rule *rule_next(RuleIterator *it) {
   _Bool charge = it->attitude.charge;
-  for (size_t i; (i = it->i++) < it->inductor->rule_length;) {
+  for (size_t i; (i = it->i++) < vector_volume(it->inductor->edge);) {
     Rule *edge = &it->inductor->edge[i];
+    if (edge->hash == 0)
+      continue;
     if (edge->vertex[!charge] != it->attitude.type)
       continue;
     return edge;
@@ -157,30 +168,23 @@ typedef struct {
 
 static inline Rule *rule_insert(
     Inductor *inductor, MuonType *source, MuonType *target) {
-  if (inductor->rule_length >= inductor->rule_volume) {
-    size_t volume = inductor->rule_volume;
-    if (rare(__builtin_mul_overflow(volume, 2, &volume)))
-      return errno = ENOMEM, NULL;
-
-    size_t size;
-    if (rare(__builtin_mul_overflow(volume, sizeof(Rule), &size)))
-      return errno = ENOMEM, NULL;
-
-    Rule *data;
-    if ((data = realloc(inductor->edge, size)) == NULL)
-      return NULL;
-    inductor->edge = data;
-
-    inductor->rule_volume = volume;
-  }
-
-  Rule *result = &inductor->edge[inductor->rule_length++];
-  *result = (Rule) {
+  Rule rule = {
+    .hash = rule_hash(source, target),
     .source = source,
     .target = target,
     .reason = inductor->reason,
   };
-  return result;
+
+  size_t i = 0;
+  while (hash_at(inductor->edge, rule.hash, i) != NULL)
+    i++;
+
+  HashVector(Rule) edge;
+  if ((edge = hash_insert(inductor->edge, &rule, i)) == NULL)
+    return NULL;
+  inductor->edge = edge;
+
+  return rule_search(inductor, source, target);
 }
 
 #endif /* MUON_INDUCTOR_COMMON_I */

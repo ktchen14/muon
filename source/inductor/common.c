@@ -14,9 +14,8 @@ MuonInductor *muon_induce_initialize(
     const MuonModule *module) {
   assert(detect_result(detect)->engine == opaque);
 
-  size_t universe_volume = 1000;
-  Rule *universe_data;
-  if ((universe_data = malloc(sizeof(Rule[universe_volume]))) == NULL)
+  HashVector(Rule) edge;
+  if ((edge = hash_allocate(Rule, 1024)) == NULL)
     return NULL;
 
   HashVector(Adjustment) adjustment;
@@ -27,8 +26,7 @@ MuonInductor *muon_induce_initialize(
     .engine = opaque,
     .detect = detect_result(detect),
     .module = module,
-    .rule_volume = universe_volume,
-    .edge = universe_data,
+    .edge = edge,
     .adjustment = adjustment,
   };
 
@@ -59,8 +57,10 @@ void (inductor_debug)( //-
 
   MuonType *roster[as_engine(inductor->engine)->type_number] = {};
 
-  for (size_t i = 0; i < inductor->rule_length; i++) {
+  for (size_t i = 0; i < vector_volume(inductor->edge); i++) {
     Rule edge = inductor->edge[i];
+    if (edge.hash == 0)
+      continue;
 
     MuonType *source_type = edge.source;
     MuonType *target_type = edge.target;
