@@ -1,11 +1,24 @@
 #include "hash.h"
+
 #include "common.h"
+#include "vector.h"
 
 #include <assert.h>
 #include <errno.h>
 #include <stdckdint.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
+
+HashVector(void) hash_allocate(size_t member, size_t volume) {
+  assert(member % _Alignof(Hash) == 0);
+  assert((volume & volume - 1) == 0);
+
+  HashVector(void) result;
+  if ((result = (vector_allocate)(member, volume)) == NULL)
+    return NULL;
+  return memset(result, 0, member * volume);
+}
 
 HashVector *hash_vector(size_t volume) {
   assert((volume & volume - 1) == 0);

@@ -2,7 +2,9 @@
 #define MUON_COMMON_HASH_I
 
 #include "common.h"
+#include "vector.h"
 
+#include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -40,17 +42,40 @@ static constexpr Hash HASH_ZERO = UINT32_C(2166136261);
 /// Return the hash code of the @a object
 #define hash_object(object) hash_object(&(object), sizeof(object))
 
-typedef struct {
-  size_t volume;
-  size_t length;
+#define HashVector Vector
 
-  struct HashItem {
-    Hash hash;
-    const void *object;
-  } item[];
-} HashVector;
+[[gnu::malloc]] HashVector(void) hash_allocate(size_t member, size_t volume);
 
-[[gnu::malloc]] HashVector *hash_vector(size_t volume);
+[[gnu::nonnull]] static inline void *hash_at(
+    HashVector(void) vector, size_t member, Hash hash, size_t i) {
+  assert(member % _Alignof(Hash) == 0);
+
+  size_t j = hash + i & vector_volume(vector) - 1;
+
+  char (*data)[member] = vector;
+  void *item = __builtin_assume_aligned(data[j], _Alignof(Hash));
+
+  Hash next;
+  if ((next = *(Hash *) item) == 0)
+    return NULL;
+
+  if ((j - next & vector_volume(vector) - 1) < i)
+    return NULL;
+
+  return item;
+}
+
+// typedef struct {
+//   size_t volume;
+//   size_t length;
+//
+//   struct HashItem {
+//     Hash hash;
+//     const void *object;
+//   } item[];
+// } HashVector;
+//
+// [[gnu::malloc]] HashVector *hash_vector(size_t volume);
 
 [[gnu::nonnull]] static inline const void *hash_search(
     const HashVector *vector, Hash hash, size_t *offset) {

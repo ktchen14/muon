@@ -12,7 +12,7 @@
 #include <string.h>
 
 /// Type of a vector of <em>T</em>s
-#define Vector(T) typeof(&(T) {})
+#define Vector(T) typeof(typeof(T) *)
 
 typedef struct {
   size_t volume;
