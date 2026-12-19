@@ -165,10 +165,17 @@ typedef struct {
   Hash hash = bound_hash(type, charge, i);
 
   const Bound *bound;
-  for (size_t j = 0; (bound = hash_at(inductor->bound, hash, j)) != NULL; j++) {
-    if (bound->hash == hash && bound->type == type &&
-        bound->charge == charge && bound->i == i)
-      return bound->vertex;
+  size_t j = 0;
+  while ((bound = hash_at(inductor->bound, hash, j++)) != NULL) {
+    if (bound->hash != hash)
+      continue;
+    if (bound->type != type)
+      continue;
+    if (bound->charge != charge)
+      continue;
+    if (bound->i != i)
+      continue;
+    return bound->vertex;
   }
   unreachable();
 }
