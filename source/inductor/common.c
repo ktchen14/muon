@@ -18,6 +18,10 @@ MuonInductor *muon_induce_initialize(
   if ((edge = hash_allocate(Rule, 1024)) == NULL)
     return NULL;
 
+  HashVector(Bound) bound;
+  if ((bound = hash_allocate(Bound, 1024)) == NULL)
+    return NULL;
+
   HashVector(Adjustment) adjustment;
   if ((adjustment = hash_allocate(Adjustment, 16)) == NULL)
     return NULL;
@@ -27,6 +31,7 @@ MuonInductor *muon_induce_initialize(
     .detect = detect_result(detect),
     .module = module,
     .edge = edge,
+    .bound = bound,
     .adjustment = adjustment,
   };
 

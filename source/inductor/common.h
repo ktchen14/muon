@@ -47,6 +47,16 @@ typedef struct {
   MuonType *center; // INDIRECT_RULE
 } Rule;
 
+/// The i-th bound of an implicit type at a charge: the vertex at the other end
+/// of a rule that has the implicit type at one end
+typedef struct {
+  Hash hash;
+  MuonImplicitType *type;
+  _Bool charge;
+  size_t i;
+  MuonType *vertex;
+} Bound;
+
 struct Inductor {
   MuonEngine *engine;
   const detect_result_t *detect;
@@ -60,6 +70,10 @@ struct Inductor {
 
   /// Each rule so far, by its source and target
   HashVector(Rule) edge;
+
+  /// Each bound of each implicit type so far, by the implicit type, charge, and
+  /// i
+  HashVector(Bound) bound;
 
   /// Each adjustment made so far, by the attitude it was adjusted from (its
   /// root) and the rank it was adjusted to
