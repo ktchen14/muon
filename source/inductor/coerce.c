@@ -10,9 +10,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static int redirect(
-    Inductor *inductor, MuonType *source, MuonType *target, MuonType *center);
-
 /// Coerce @a source to @a target, deferring each coercion that follows from it
 static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   assert(source->rise == 0 && target->rise == 0);
@@ -422,22 +419,5 @@ int coerce_type(
     if (coerce_step(inductor, next.source, next.target) == -1)
       return -1;
   }
-  return 0;
-}
-
-static int redirect(
-    Inductor *inductor, MuonType *source, MuonType *target, MuonType *center) {
-  if (source == target)
-    return 0;
-
-  size_t k;
-  if ((k = rule_search(inductor, source, target)) == -1)
-    return 0;
-
-  Rule *rule;
-  if ((rule = rule_insert(inductor, source, target, k)) == NULL)
-    return -1;
-  rule->tag = INDIRECT_RULE;
-  rule->center = center;
   return 0;
 }
