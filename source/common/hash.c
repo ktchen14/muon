@@ -30,7 +30,7 @@ HashVector(void) hash_insert_rehash(
     return errno = ENOMEM, NULL;
 
   HashVector(void) result;
-  if ((result = hash_allocate(member, volume)) == NULL)
+  if ((result = (hash_allocate)(member, volume)) == NULL)
     return NULL;
 
   Hash (*data)[member / sizeof(Hash)] = vector;

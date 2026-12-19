@@ -31,6 +31,11 @@ typedef uintptr_t AttitudeCode;
   return a.type == b.type && a.charge == b.charge;
 }
 
+/// Return the hash code of the @a attitude
+[[gnu::const]] static inline Hash attitude_hash(Attitude attitude) {
+  return hash_continue(hash_object(attitude.type), attitude.charge);
+}
+
 /// Return whether the @a attitude is null
 [[gnu::const]] static inline _Bool attitude_isnull(Attitude attitude) {
   return attitude_eq(attitude, (Attitude) {});

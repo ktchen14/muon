@@ -19,37 +19,21 @@ typedef struct {
   /// Each implicit type adjusted so far whose bounds aren't adjusted yet,
   /// linked the same way
   Attitude implicit;
+
+  /// Each type whose adjustment was found in the inductor, so it isn't
+  /// recorded again, linked the same way
+  Attitude found;
 } Adjuster;
 
-/// Record in the inductor that adjusting the @a root gives the @a result, and
-/// return the @a result (or NULL on error)
-static MuonType *adjustment_record(
-    Adjuster *adjuster, Attitude root, MuonType *result) {
-  Inductor *inductor = adjuster->inductor;
-  if (inductor->adjustment_length >= inductor->adjustment_volume) {
-    size_t volume = inductor->adjustment_volume;
-    if (rare(__builtin_mul_overflow(volume, 2, &volume)))
-      return errno = ENOMEM, NULL;
+/// Return the hash code of an adjustment with the @a attitude and @a rank
+[[gnu::const]] static Hash adjustment_hash(Attitude attitude, size_t rank) {
+  return hash_continue(attitude_hash(attitude), rank) | ~((Hash) -1 >> 1);
+}
 
-    size_t size;
-    if (rare(__builtin_mul_overflow(volume, sizeof(struct Adjustment), &size)))
-      return errno = ENOMEM, NULL;
-
-    struct Adjustment *data;
-    if ((data = realloc(inductor->adjustment, size)) == NULL)
-      return NULL;
-    inductor->adjustment = data;
-
-    inductor->adjustment_volume = volume;
-  }
-
-  inductor->adjustment[inductor->adjustment_length++] = (struct Adjustment) {
-    .root = root.type,
-    .rank = adjuster->rank,
-    .charge = root.charge,
-    .result = result,
-  };
-  return result;
+/// Return whether the @a adjustment is of the @a attitude to the @a rank
+[[gnu::const]] static _Bool adjustment_eq(
+    Adjustment adjustment, Attitude attitude, size_t rank) {
+  return attitude_eq(adjustment.root, attitude) && adjustment.rank == rank;
 }
 
 /**
@@ -75,37 +59,11 @@ static MuonType *adjustment_edge(
   return result;
 }
 
-/// Return the <em>i</em>th type in the @a origin that's adjusted with it
-static inline Attitude adjustment_at(Attitude origin, size_t i) {
-  // An instance type's matter isn't adjusted
-  if (origin.type->tag == MUON_INSTANCE_TYPE)
-    return (Attitude) {};
-  return type_at(origin, i);
-}
-
 /// Return the result of the @a attitude in the @a adjuster
-static MuonType *adjustment(const Adjuster *adjuster, Attitude attitude) {
-  const Inductor *inductor = adjuster->inductor;
-
-  if (attitude.type->rank <= adjuster->rank)
+[[gnu::pure]] static MuonType *adjust_result(Attitude attitude, size_t rank) {
+  if (attitude.type->rank <= rank)
     return attitude.type;
-
-  MuonType *result;
-  if ((result = type_series(attitude)->result) != NULL)
-    return result;
-
-  for (size_t i = 0; i < inductor->adjustment_length; i++) {
-    struct Adjustment adjustment = inductor->adjustment[i];
-    if (adjustment.root != attitude.type)
-      continue;
-    if (adjustment.charge != attitude.charge)
-      continue;
-    if (adjustment.rank != adjuster->rank)
-      continue;
-
-    return adjustment.result;
-  }
-  return NULL;
+  return type_series(attitude)->result;
 }
 
 /**
@@ -115,19 +73,54 @@ static MuonType *adjustment(const Adjuster *adjuster, Attitude attitude) {
  * An implicit type in it is copied, but its bounds aren't adjusted.
  */
 static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
-  MuonEngine *engine = adjuster->inductor->engine;
+  const Inductor *inductor = adjuster->inductor;
+  MuonEngine *engine = inductor->engine;
 
   MuonType *result;
-  if ((result = adjustment(adjuster, root)) != NULL)
+  if ((result = adjust_result(root, adjuster->rank)) != NULL)
     return result;
+
+  Hash hash = adjustment_hash(root, adjuster->rank);
+
+  const Adjustment *item;
+  for (size_t i = 0; (item = hash_at(inductor->adjustment, hash, i)) != NULL; i++) {
+    if (item->hash != hash)
+      continue;
+
+    if (!adjustment_eq(*item, root, adjuster->rank))
+      continue;
+
+    series_push(&adjuster->found, root, item->result);
+    return item->result;
+  }
 
   Attitude attitude = type_continue((Attitude) {}, root);
   do {
-    Attitude next = adjustment_at(attitude, type_cursor(attitude)->i++);
-    if (!attitude_isnull(next)) {
-      if (adjustment(adjuster, next) == NULL)
+    // An instance type's matter isn't adjusted
+    if (attitude.type->tag != MUON_INSTANCE_TYPE) {
+      Attitude next = type_at(attitude, type_cursor(attitude)->i++);
+
+      if (!attitude_isnull(next)) {
+        if (adjust_result(next, adjuster->rank) != NULL)
+          continue;
+
+        hash = adjustment_hash(next, adjuster->rank);
+        for (size_t i = 0; (item = hash_at(inductor->adjustment, hash, i)) != NULL; i++) {
+          if (item->hash != hash)
+            continue;
+
+          if (!adjustment_eq(*item, next, adjuster->rank))
+            continue;
+
+          series_push(&adjuster->found, next, item->result);
+          goto found;
+        }
+
         attitude = type_continue(attitude, next);
-      continue;
+
+      found:
+        continue;
+      }
     }
 
     // Reconstruct the adjusted type on return
@@ -146,7 +139,7 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
 
           MuonType *argument = core_type->argv[member.i];
           _Bool charge = attitude.charge ^ member.variance;
-          argument = adjustment(adjuster, (Attitude) {argument, charge});
+          argument = adjust_result((Attitude) {argument, charge}, adjuster->rank);
 
           object->argv[member.i] = argument;
         }
@@ -158,9 +151,6 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
       }
 
       case MUON_IMPLICIT_TYPE: {
-        // TODO: Revisit the shape of adjustment. A link across ranks between
-        // implicit types is sound so long as the closure is kept, so this
-        // copy adds nothing: the type could link to its target directly.
         series = &adjuster->implicit;
 
         MuonImplicitType *type;
@@ -189,8 +179,8 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
 
         for (size_t i = 0; i < join_type->argc; i++) {
           MuonType *argument = join_type->argv[i];
-          object->argv[i] = adjustment(
-              adjuster, (Attitude) {argument, attitude.charge});
+          object->argv[i] = adjust_result(
+              (Attitude) {argument, attitude.charge}, adjuster->rank);
         }
 
         if ((join_type = join_type_activate(object)) == NULL)
@@ -206,8 +196,8 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
 
         for (size_t i = 0; i < meet_type->argc; i++) {
           MuonType *argument = meet_type->argv[i];
-          object->argv[i] = adjustment(
-              adjuster, (Attitude) {argument, attitude.charge});
+          object->argv[i] = adjust_result(
+              (Attitude) {argument, attitude.charge}, adjuster->rank);
         }
 
         if ((meet_type = meet_type_activate(object)) == NULL)
@@ -225,16 +215,16 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         // bound is negative
         for (size_t i = 0; i < scheme_type->argc; i++) {
           MuonBinder argument = scheme_type->argv[i];
-          argument.join = adjustment(
-              adjuster, (Attitude) {argument.join, attitude.charge});
-          argument.meet = adjustment(
-              adjuster, (Attitude) {argument.meet, !attitude.charge});
+          argument.join = adjust_result(
+              (Attitude) {argument.join, attitude.charge}, adjuster->rank);
+          argument.meet = adjust_result(
+              (Attitude) {argument.meet, !attitude.charge}, adjuster->rank);
           object->argv[i] = argument;
         }
 
         MuonType *matter = scheme_type->matter;
-        object->matter = adjustment(
-            adjuster, (Attitude) {matter, attitude.charge});
+        object->matter = adjust_result(
+            (Attitude) {matter, attitude.charge}, adjuster->rank);
 
         if ((scheme_type = scheme_type_activate(object)) == NULL)
           goto except;
@@ -247,7 +237,7 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         MuonType *argument = (MuonType *[]) {
           skolem_type->meet, skolem_type->join
         }[attitude.charge];
-        result = adjustment(adjuster, (Attitude) {argument, attitude.charge});
+        result = adjust_result((Attitude) {argument, attitude.charge}, adjuster->rank);
         goto next;
       }
 
@@ -260,11 +250,12 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
       goto except;
 
   next:
+    Attitude next;
     attitude = type_return(next = attitude);
     series_push(series, next, result);
   } while (!attitude_isnull(attitude));
 
-  return adjustment(adjuster, root);
+  return adjust_result(root, adjuster->rank);
 
 except:
   while (!attitude_isnull(attitude = type_return(attitude)))
@@ -309,9 +300,25 @@ MuonType *adjust(
 
   // Record each adjustment into the inductor
   while (!attitude_isnull(item = series_pop(&adjuster.complete, &result))) {
-    if (adjustment_record(&adjuster, item, result) == NULL)
+    Adjustment next = {
+      .hash = adjustment_hash(item, rank),
+      .root = item,
+      .rank = rank,
+      .result = result,
+    };
+
+    size_t i = 0;
+    while (hash_at(inductor->adjustment, next.hash, i) != NULL)
+      i++;
+
+    HashVector(Adjustment) adjustment;
+    if ((adjustment = hash_insert(inductor->adjustment, &next, i)) == NULL)
       goto except;
+    inductor->adjustment = adjustment;
   }
+
+  while (!attitude_isnull(series_pop(&adjuster.found, NULL)))
+    ;
 
   return root_result;
 
@@ -319,6 +326,8 @@ except:
   while (!attitude_isnull(series_pop(&adjuster.complete, NULL)))
     ;
   while (!attitude_isnull(series_pop(&adjuster.implicit, NULL)))
+    ;
+  while (!attitude_isnull(series_pop(&adjuster.found, NULL)))
     ;
   return NULL;
 }

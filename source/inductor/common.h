@@ -21,9 +21,9 @@ typedef enum {
 } RuleTag;
 
 typedef struct {
-  MuonType *root;
+  Hash hash;
+  Attitude root;
   size_t rank;
-  _Bool charge;
   MuonType *result;
 } Adjustment;
 
@@ -60,9 +60,8 @@ struct Inductor {
   size_t rule_volume;
   Rule *edge;
 
-  /// Each adjustment made so far, by the type it was adjusted from (its root),
-  /// the rank it was adjusted to, and the charge of the position it's in. It's
-  /// searched linearly.
+  /// Each adjustment made so far, by the attitude it was adjusted from (its
+  /// root) and the rank it was adjusted to
   HashVector(Adjustment) adjustment;
 
   /// Each source ⇒ target still to be coerced, with the node that's its reason,
