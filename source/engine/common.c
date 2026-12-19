@@ -31,8 +31,8 @@ MuonEngine *muon_engine_initialize(MuonEngine *engine) {
     .as_core = {.tag = MUON_VECTOR_CORE, .engine = engine}
   };
 
-  HashVector *stator;
-  if ((stator = hash_vector(16)) == NULL)
+  HashVector(StatorItem) stator;
+  if ((stator = hash_allocate(sizeof(StatorItem), 16)) == NULL)
     return NULL;
 
   *as_engine(engine) = (Engine) {

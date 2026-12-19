@@ -8,10 +8,16 @@
 #include <stdlib.h>
 
 typedef enum {
-  CORE_PREFIX,
+  CORE_PREFIX = 1,
   NAME_PREFIX,
   TYPE_PREFIX,
 } StatorPrefix;
+
+/// An item in the stator table of an engine
+typedef struct {
+  Hash hash;
+  const void *object;
+} StatorItem;
 
 typedef struct {
   size_t node_number[MUON_NODE_NUMBER];
@@ -26,7 +32,7 @@ typedef struct {
   MuonJoinType *bottom_type;
   MuonMeetType *object_type;
 
-  HashVector *stator;
+  HashVector(StatorItem) stator;
 } Engine;
 
 /// Return @a engine as an <tt>Engine *</tt> or <tt>const Engine *</tt>
