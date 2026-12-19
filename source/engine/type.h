@@ -65,6 +65,24 @@ typedef struct {
   }) char type[];
 } TypeHeader;
 
+typedef struct {
+  union {
+    struct {
+      /// Number of types that are a source to the implicit type
+      size_t source_length;
+
+      /// Number of types that are a target of the implicit type
+      size_t target_length;
+    };
+    size_t vertex_length[2];
+  };
+
+  _Alignas(TypeHeader) char type_header[];
+} ImplicitTypeHeader;
+
+static_assert(offsetof(ImplicitTypeHeader, source_length) == offsetof(ImplicitTypeHeader, vertex_length[0]));
+static_assert(offsetof(ImplicitTypeHeader, target_length) == offsetof(ImplicitTypeHeader, vertex_length[1]));
+
 [[gnu::const, gnu::nonnull, gnu::returns_nonnull]]
 static inline TypeHeader *type_header(MuonType *type) {
 #pragma GCC diagnostic push
