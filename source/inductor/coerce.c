@@ -29,10 +29,11 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if ((target = adjust(inductor, target, source->rank, 1)) == NULL)
       return -1;
 
-    if (rule_search(inductor, source, target) != NULL)
+    size_t k;
+    if ((k = rule_search(inductor, source, target)) == -1)
       return 0;
 
-    if (rule_insert(inductor, source, target) == NULL)
+    if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
     // ∀(τ) | ∃(τ ⇒ source), assure that τ ⇒ target
@@ -45,11 +46,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       // target's rank ≤ τ. In this case, just create the edge. Otherwise, we
       // have to call coerce().
       if (is_implicit_type(next) && target->rank <= next->rank) {
-        if (rule_search(inductor, next, target) != NULL)
+        size_t k;
+        if ((k = rule_search(inductor, next, target)) == -1)
           continue;
 
         Rule *rule;
-        if ((rule = rule_insert(inductor, next, target)) == NULL)
+        if ((rule = rule_insert(inductor, next, target, k)) == NULL)
           return -1;
 
         // The edge τ ⇒ target is indirect, through source, if τ's reduction
@@ -67,10 +69,11 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if ((source = adjust(inductor, source, target->rank, 0)) == NULL)
       return -1;
 
-    if (rule_search(inductor, source, target) != NULL)
+    size_t k;
+    if ((k = rule_search(inductor, source, target)) == -1)
       return 0;
 
-    if (rule_insert(inductor, source, target) == NULL)
+    if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
     // ∀(τ) | ∃(target ⇒ τ), assure that source ⇒ τ
@@ -83,11 +86,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       // source's rank ≤ τ. In this case, just create the edge. Otherwise, we
       // have to call coerce().
       if (is_implicit_type(next) && source->rank <= next->rank) {
-        if (rule_search(inductor, source, next) != NULL)
+        size_t k;
+        if ((k = rule_search(inductor, source, next)) == -1)
           continue;
 
         Rule *rule;
-        if ((rule = rule_insert(inductor, source, next)) == NULL)
+        if ((rule = rule_insert(inductor, source, next, k)) == NULL)
           return -1;
 
         // The edge source ⇒ τ is indirect, through target, if τ's reduction
@@ -105,10 +109,11 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (source == target)
       return 0;
 
-    if (rule_search(inductor, source, target) != NULL)
+    size_t k;
+    if ((k = rule_search(inductor, source, target)) == -1)
       return 0;
 
-    if (rule_insert(inductor, source, target) == NULL)
+    if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
     // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target
@@ -128,11 +133,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (a == target)
         continue;
 
-      if (rule_search(inductor, a, target) != NULL)
+      size_t k;
+      if ((k = rule_search(inductor, a, target)) == -1)
         continue;
 
       Rule *rule;
-      if ((rule = rule_insert(inductor, a, target)) == NULL)
+      if ((rule = rule_insert(inductor, a, target, k)) == NULL)
         return -1;
 
       // Whether the edge a ⇒ target is redundant, and so indirect through
@@ -175,11 +181,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         if (a == b)
           continue;
 
-        if (rule_search(inductor, a, b) != NULL)
+        size_t k;
+        if ((k = rule_search(inductor, a, b)) == -1)
           continue;
 
         Rule *rule;
-        if ((rule = rule_insert(inductor, a, b)) == NULL)
+        if ((rule = rule_insert(inductor, a, b, k)) == NULL)
           return -1;
 
         // As with a ⇒ target, the edge a ⇒ b is indirect, through target,
@@ -208,11 +215,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (source == b)
         continue;
 
-      if (rule_search(inductor, source, b) != NULL)
+      size_t k;
+      if ((k = rule_search(inductor, source, b)) == -1)
         continue;
 
       Rule *rule;
-      if ((rule = rule_insert(inductor, source, b)) == NULL)
+      if ((rule = rule_insert(inductor, source, b, k)) == NULL)
         return -1;
 
       // As with a ⇒ target, the edge source ⇒ b is indirect, through target,
@@ -234,7 +242,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if (source == target)
     return 0;
 
-  if (rule_search(inductor, source, target) != NULL)
+  size_t k;
+  if ((k = rule_search(inductor, source, target)) == -1)
     return 0;
 
   // Lossless: α ⊔ β <: target when α <: target and β <: target
@@ -243,7 +252,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (join_type->argc == 0)
       return 0;
 
-    if ((rule_insert(inductor, source, target)) == NULL)
+    if ((rule_insert(inductor, source, target, k)) == NULL)
       return -1;
 
     for (size_t i = 0; i < join_type->argc; i++) {
@@ -260,7 +269,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (meet_type->argc == 0)
       return 0;
 
-    if ((rule_insert(inductor, source, target)) == NULL)
+    if ((rule_insert(inductor, source, target, k)) == NULL)
       return -1;
 
     for (size_t i = 0; i < meet_type->argc; i++) {
@@ -274,7 +283,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if ((join_type = muon_type_cast(target, join_type)) != NULL) {
     // Lossless: source <: Join(τ) when source <: τ
     if (join_type->argc == 1) {
-      if ((rule_insert(inductor, source, target)) == NULL)
+      if ((rule_insert(inductor, source, target, k)) == NULL)
         return -1;
 
       return coerce(inductor, source, join_type->argv[0]);
@@ -290,7 +299,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if ((meet_type = muon_type_cast(source, meet_type)) != NULL) {
     // Lossless: Meet(τ) <: target when τ <: target
     if (meet_type->argc == 1) {
-      if ((rule_insert(inductor, source, target)) == NULL)
+      if ((rule_insert(inductor, source, target, k)) == NULL)
         return -1;
 
       return coerce(inductor, meet_type->argv[0], target);
@@ -315,7 +324,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   MuonInstanceType *instance_type;
   if ((instance_type = muon_type_cast(target, instance_type)) != NULL) {
     // TODO: is this right?
-    if ((rule_insert(inductor, source, target)) == NULL)
+    if ((rule_insert(inductor, source, target, k)) == NULL)
       return -1;
 
     MuonSchemeType *scheme_type;
@@ -358,7 +367,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   MuonCoreType *core_target = muon_type_cast(target, core_target);
   assert(core_target != NULL);
 
-  if ((rule_insert(inductor, source, target)) == NULL)
+  if ((rule_insert(inductor, source, target, k)) == NULL)
     return -1;
 
   if (core_source->core != core_target->core) {
@@ -421,11 +430,12 @@ static int redirect(
   if (source == target)
     return 0;
 
-  if (rule_search(inductor, source, target) != NULL)
+  size_t k;
+  if ((k = rule_search(inductor, source, target)) == -1)
     return 0;
 
   Rule *rule;
-  if ((rule = rule_insert(inductor, source, target)) == NULL)
+  if ((rule = rule_insert(inductor, source, target, k)) == NULL)
     return -1;
   rule->tag = INDIRECT_RULE;
   rule->center = center;

@@ -84,7 +84,8 @@ SchemeEntrance *scheme_entrance(
 
   // TODO: This should be a generalization rule that holds the entrance, which
   // isn't iterated as a constraint
-  if (rule_insert(inductor, matter, &scheme->as_type) == NULL)
+  size_t offset = rule_search(inductor, matter, &scheme->as_type);
+  if (rule_insert(inductor, matter, &scheme->as_type, offset) == NULL)
     return NULL;
 
   return &view->entrance;

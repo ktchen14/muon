@@ -135,16 +135,20 @@ typedef struct {
   return hash_continue(hash_object(source), target) | ~((Hash) -1 >> 1);
 }
 
-[[gnu::nonnull]] static inline Rule *rule_search(
+/// Return the offset from its hash code at which to insert the rule
+/// @a source ⇒ @a target into the @a inductor, or -1 if it's there
+/// already
+[[gnu::nonnull]] static inline size_t rule_search(
     const Inductor *inductor, MuonType *source, MuonType *target) {
   Hash hash = rule_hash(source, target);
 
-  Rule *rule;
-  for (size_t i = 0; (rule = hash_at(inductor->edge, hash, i)) != NULL; i++) {
+  const Rule *rule;
+  size_t i = 0;
+  for (; (rule = hash_at(inductor->edge, hash, i)) != NULL; i++) {
     if (rule->hash == hash && rule->source == source && rule->target == target)
-      return rule;
+      return -1;
   }
-  return NULL;
+  return i;
 }
 
 [[gnu::nonnull]] static inline RuleIterator rule_iterator(
@@ -166,8 +170,12 @@ typedef struct {
   return NULL;
 }
 
-static inline Rule *rule_insert(
-    Inductor *inductor, MuonType *source, MuonType *target) {
+/// Insert the rule @a source ⇒ @a target into the @a inductor at the
+/// @a offset from its hash code that rule_at() returned
+static inline Rule *rule_insert(Inductor *inductor,
+    MuonType *source, MuonType *target, size_t offset) {
+  assert(offset != -1);
+
   Rule rule = {
     .hash = rule_hash(source, target),
     .source = source,
@@ -175,16 +183,20 @@ static inline Rule *rule_insert(
     .reason = inductor->reason,
   };
 
-  size_t i = 0;
-  while (hash_at(inductor->edge, rule.hash, i) != NULL)
-    i++;
-
   HashVector(Rule) edge;
-  if ((edge = hash_insert(inductor->edge, &rule, i)) == NULL)
+  if ((edge = hash_insert(inductor->edge, &rule, offset)) == NULL)
     return NULL;
   inductor->edge = edge;
 
-  return rule_search(inductor, source, target);
+  // A rehash can move the rule, so find it again
+  Rule *result;
+  for (size_t i = 0; (result = hash_at(edge, rule.hash, i)) != NULL; i++) {
+    if (result->hash == rule.hash && result->source == source &&
+        result->target == target)
+      return result;
+  }
+  assert(0);
+  return NULL;
 }
 
 #endif /* MUON_INDUCTOR_COMMON_I */

@@ -17,6 +17,7 @@ add_compile_options(
   -Wcast-align
   -Wcast-qual
   -Wconversion
+  -Wno-sign-compare
   -Wno-sign-conversion
   -Wno-logical-op-parentheses
   -Wno-parentheses
