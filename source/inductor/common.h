@@ -149,6 +149,14 @@ typedef struct {
   return hash_continue(hash_object(source), target) | ~((Hash) -1 >> 1);
 }
 
+/// Return the hash code of the @a i th bound of the implicit @a type at the
+/// @a charge
+[[gnu::const]] static inline Hash bound_hash(
+    MuonImplicitType *type, _Bool charge, size_t i) {
+  Attitude attitude = {&type->as_type, charge};
+  return attitude_hash(attitude) + i | ~((Hash) -1 >> 1);
+}
+
 /// Return the offset from its hash code at which to insert the rule
 /// @a source ⇒ @a target into the @a inductor, or -1 if it's there
 /// already
@@ -202,12 +210,57 @@ static inline Rule *rule_insert(Inductor *inductor,
     return NULL;
   inductor->edge = edge;
 
-  // The rule gives each implicit type at one end a vertex at the other end
   MuonImplicitType *implicit_type;
-  if ((implicit_type = muon_type_cast(source, implicit_type)) != NULL)
-    implicit_type_header(implicit_type)->target_length++;
-  if ((implicit_type = muon_type_cast(target, implicit_type)) != NULL)
-    implicit_type_header(implicit_type)->source_length++;
+
+  // If the source is an implicit type, then the target is a bound of it at
+  // charge 1
+  if ((implicit_type = muon_type_cast(source, implicit_type)) != NULL) {
+    ImplicitTypeHeader *header = implicit_type_header(implicit_type);
+
+    Bound bound = {
+      .hash = bound_hash(implicit_type, 1, header->target_length),
+      .type = implicit_type,
+      .charge = 1,
+      .i = header->target_length,
+      .vertex = target,
+    };
+
+    size_t i = 0;
+    while (hash_at(inductor->bound, bound.hash, i) != NULL)
+      i++;
+
+    HashVector(Bound) vector;
+    if ((vector = hash_insert(inductor->bound, &bound, i)) == NULL)
+      return NULL;
+    inductor->bound = vector;
+
+    header->target_length++;
+  }
+
+  // If the target is an implicit type, then the source is a bound of it at
+  // charge 0
+  if ((implicit_type = muon_type_cast(target, implicit_type)) != NULL) {
+    ImplicitTypeHeader *header = implicit_type_header(implicit_type);
+
+    Bound bound = {
+      .hash = bound_hash(implicit_type, 0, header->source_length),
+      .type = implicit_type,
+      .charge = 0,
+      .i = header->source_length,
+      .vertex = source,
+    };
+
+    size_t i = 0;
+    while (hash_at(inductor->bound, bound.hash, i) != NULL)
+      i++;
+
+    HashVector(Bound) vector;
+    if ((vector = hash_insert(inductor->bound, &bound, i)) == NULL)
+      return NULL;
+    inductor->bound = vector;
+
+    header->source_length++;
+  }
 
   // A rehash can move the rule, so find it again
   Rule *result;
