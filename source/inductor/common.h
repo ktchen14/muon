@@ -157,6 +157,22 @@ typedef struct {
   return attitude_hash(attitude) + i | ~((Hash) -1 >> 1);
 }
 
+/// Return the vertex of the @a i th bound of the implicit @a type at the
+/// @a charge in the @a inductor
+[[gnu::nonnull]] static inline MuonType *bound_at(const Inductor *inductor,
+    MuonImplicitType *type, _Bool charge, size_t i) {
+  assert(i < vertex_length(type, charge));
+  Hash hash = bound_hash(type, charge, i);
+
+  const Bound *bound;
+  for (size_t j = 0; (bound = hash_at(inductor->bound, hash, j)) != NULL; j++) {
+    if (bound->hash == hash && bound->type == type &&
+        bound->charge == charge && bound->i == i)
+      return bound->vertex;
+  }
+  unreachable();
+}
+
 /// Return the offset from its hash code at which to insert the rule
 /// @a source ⇒ @a target into the @a inductor, or -1 if it's there
 /// already
@@ -193,7 +209,7 @@ typedef struct {
 }
 
 /// Insert the rule @a source ⇒ @a target into the @a inductor at the
-/// @a offset from its hash code that rule_at() returned
+/// @a offset from its hash code that rule_search() returned
 static inline Rule *rule_insert(Inductor *inductor,
     MuonType *source, MuonType *target, size_t offset) {
   assert(offset != -1);
@@ -269,8 +285,7 @@ static inline Rule *rule_insert(Inductor *inductor,
         result->target == target)
       return result;
   }
-  assert(0);
-  return NULL;
+  unreachable();
 }
 
 #endif /* MUON_INDUCTOR_COMMON_I */

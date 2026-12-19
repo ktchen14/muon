@@ -34,9 +34,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       return -1;
 
     // ∀(τ) | ∃(τ ⇒ source), assure that τ ⇒ target
-    auto it = rule_iterator(inductor, (Attitude) {source, 0});
-    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
-      MuonType *next = rule->source;
+    MuonImplicitType *implicit_source = muon_type_cast(source, implicit_source);
+    for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
+      MuonType *next = bound_at(inductor, implicit_source, 0, i);
 
       // We know that target isn't an implicit type. So, if τ is an implicit
       // type, then the edge τ ⇒ target satisfies the rank invariant only if
@@ -74,9 +74,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       return -1;
 
     // ∀(τ) | ∃(target ⇒ τ), assure that source ⇒ τ
-    auto it = rule_iterator(inductor, (Attitude) {target, 1});
-    for (const Rule *rule; (rule = rule_next(&it)) != NULL;) {
-      MuonType *next = rule->target;
+    MuonImplicitType *implicit_target = muon_type_cast(target, implicit_target);
+    for (size_t i = 0; i < vertex_length(implicit_target, 1); i++) {
+      MuonType *next = bound_at(inductor, implicit_target, 1, i);
 
       // We know that source isn't an implicit type. So, if τ is an implicit
       // type, then the edge source ⇒ τ satisfies the rank invariant only if
@@ -113,10 +113,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
+    MuonImplicitType *implicit_source = muon_type_cast(source, implicit_source);
+    MuonImplicitType *implicit_target = muon_type_cast(target, implicit_target);
+
     // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target
-    auto it = rule_iterator(inductor, (Attitude) {source, 0});
-    for (const Rule *a_rule; (a_rule = rule_next(&it)) != NULL;) {
-      MuonType *a = a_rule->source;
+    for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
+      MuonType *a = bound_at(inductor, implicit_source, 0, i);
 
       // If a isn't an implicit type, then the edge a ⇒ target satisfies the
       // rank invariant only if a's rank ≤ target. Otherwise, we have to call
@@ -160,9 +162,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       // Then, ∀(b) | ∃(target ⇒ b), if b is an implicit type, we also have to
       // create the edge a ⇒ b to maintain closure. If b isn't an implicit
       // type, then source ⇒ b is coerced below, which reaches a.
-      auto jt = rule_iterator(inductor, (Attitude) {target, 1});
-      for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
-        MuonType *b = b_rule->target;
+      for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
+        MuonType *b = bound_at(inductor, implicit_target, 1, j);
 
         if (!is_implicit_type(b))
           continue;
@@ -195,9 +196,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     }
 
     // ∀(b) | ∃(target ⇒ b), assure that source ⇒ b
-    auto jt = rule_iterator(inductor, (Attitude) {target, 1});
-    for (const Rule *b_rule; (b_rule = rule_next(&jt)) != NULL;) {
-      MuonType *b = b_rule->target;
+    for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
+      MuonType *b = bound_at(inductor, implicit_target, 1, j);
 
       // If b isn't an implicit type, then just coerce source ⇒ b
       if (!is_implicit_type(b)) {
