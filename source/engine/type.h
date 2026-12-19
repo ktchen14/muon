@@ -92,6 +92,16 @@ static inline TypeHeader *type_header(MuonType *type) {
 #pragma GCC diagnostic pop
 }
 
+[[gnu::const, gnu::nonnull, gnu::returns_nonnull]]
+static inline ImplicitTypeHeader *implicit_type_header(MuonImplicitType *type) {
+  char *header = (char *) type_header(&type->as_type);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-align"
+  return (ImplicitTypeHeader *) (header -
+      offsetof(ImplicitTypeHeader, type_header));
+#pragma GCC diagnostic pop
+}
+
 /// Return the cursor of the @a attitude
 [[gnu::const, gnu::returns_nonnull]]
 static inline struct TypeCursor *type_cursor(Attitude attitude) {

@@ -110,9 +110,19 @@ MuonCoreType *muon_vector_type(MuonEngine *engine, MuonType *matter) {
 }
 
 MuonImplicitType *muon_implicit_type(MuonEngine *engine, size_t rank) {
-  struct MuonImplicitType *result;
-  if ((result = type_allocate(engine, sizeof(MuonImplicitType))) == NULL)
+  // An implicit type has its implicit type header in front of its type header
+  size_t size = struct_size(TypeHeader, type, sizeof(MuonImplicitType));
+  size = struct_size(ImplicitTypeHeader, type_header, size);
+
+  ImplicitTypeHeader *implicit_header;
+  if ((implicit_header = engine_allocate(engine, size)) == NULL)
     return NULL;
+  *implicit_header = (ImplicitTypeHeader) {};
+
+  TypeHeader *header = (void *) implicit_header->type_header;
+  *header = (TypeHeader) {};
+
+  struct MuonImplicitType *result = (void *) header->type;
   *result = (MuonImplicitType) {
     .as_type = {.tag = MUON_IMPLICIT_TYPE, .engine = engine, .rank = rank},
   };
