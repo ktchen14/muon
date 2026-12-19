@@ -9,7 +9,7 @@
 #include <stddef.h>
 #include <string.h>
 
-HashVector(void) hash_allocate(size_t member, size_t volume) {
+HashVector(void) (hash_allocate)(size_t member, size_t volume) {
   assert(member % _Alignof(Hash) == 0);
   assert((volume & volume - 1) == 0);
 

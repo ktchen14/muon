@@ -47,6 +47,10 @@ static constexpr Hash HASH_ZERO = UINT32_C(2166136261);
 
 [[gnu::malloc]] HashVector(void) hash_allocate(size_t member, size_t volume);
 
+#define hash_allocate(T, volume) ( \
+  (typeof(T) *) {hash_allocate(sizeof(T), (volume))} \
+)
+
 /// Return the object at offset @a i from the @a hash in the @a vector
 [[gnu::nonnull]] static inline void *hash_at(
     HashVector(void) vector, size_t member, Hash hash, size_t i) {

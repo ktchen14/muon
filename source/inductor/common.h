@@ -20,6 +20,13 @@ typedef enum {
   INDIRECT_RULE,
 } RuleTag;
 
+typedef struct {
+  MuonType *root;
+  size_t rank;
+  _Bool charge;
+  MuonType *result;
+} Adjustment;
+
 /// An edge ⟨source ⇒ target⟩ in the type graph, i.e. source <: target
 typedef struct {
   union {
@@ -56,14 +63,7 @@ struct Inductor {
   /// Each adjustment made so far, by the type it was adjusted from (its root),
   /// the rank it was adjusted to, and the charge of the position it's in. It's
   /// searched linearly.
-  size_t adjustment_length;
-  size_t adjustment_volume;
-  struct Adjustment {
-    MuonType *root;
-    size_t rank;
-    _Bool charge;
-    MuonType *result;
-  } *adjustment;
+  HashVector(Adjustment) adjustment;
 
   /// Each source ⇒ target still to be coerced, with the node that's its reason,
   /// in a stack

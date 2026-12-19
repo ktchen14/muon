@@ -19,10 +19,8 @@ MuonInductor *muon_induce_initialize(
   if ((universe_data = malloc(sizeof(Rule[universe_volume]))) == NULL)
     return NULL;
 
-  size_t adjustment_volume = 64;
-  struct Adjustment *adjustment_data;
-  if ((adjustment_data = malloc(sizeof(struct Adjustment[adjustment_volume])))
-      == NULL)
+  HashVector(Adjustment) adjustment;
+  if ((adjustment = hash_allocate(Adjustment, 16)) == NULL)
     return NULL;
 
   *inductor = (MuonInductor) {
@@ -31,8 +29,7 @@ MuonInductor *muon_induce_initialize(
     .module = module,
     .rule_volume = universe_volume,
     .edge = universe_data,
-    .adjustment_volume = adjustment_volume,
-    .adjustment = adjustment_data,
+    .adjustment = adjustment,
   };
 
   Engine *engine = as_engine(opaque);

@@ -32,7 +32,7 @@ MuonEngine *muon_engine_initialize(MuonEngine *engine) {
   };
 
   HashVector(StatorItem) stator;
-  if ((stator = hash_allocate(sizeof(StatorItem), 16)) == NULL)
+  if ((stator = hash_allocate(StatorItem, 16)) == NULL)
     return NULL;
 
   *as_engine(engine) = (Engine) {
