@@ -22,7 +22,10 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   // The rank invariant: each type adjacent to an implicit type T is either an
   // implicit type itself or a type with rank ≤ T.
 
-  if (is_implicit_type(source) && !is_implicit_type(target)) {
+  MuonImplicitType *implicit_source = muon_type_cast(source, implicit_source);
+  MuonImplicitType *implicit_target = muon_type_cast(target, implicit_target);
+
+  if (implicit_source != NULL && implicit_target == NULL) {
     if ((target = adjust(inductor, target, source->rank, 1)) == NULL)
       return -1;
 
@@ -34,7 +37,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       return -1;
 
     // ∀(τ) | ∃(τ ⇒ source), assure that τ ⇒ target
-    MuonImplicitType *implicit_source = muon_type_cast(source, implicit_source);
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
       MuonType *next = bound_at(inductor, implicit_source, 0, i);
 
@@ -62,7 +64,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return 0;
   }
 
-  if (!is_implicit_type(source) && is_implicit_type(target)) {
+  if (implicit_source == NULL && implicit_target != NULL) {
     if ((source = adjust(inductor, source, target->rank, 0)) == NULL)
       return -1;
 
@@ -74,7 +76,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       return -1;
 
     // ∀(τ) | ∃(target ⇒ τ), assure that source ⇒ τ
-    MuonImplicitType *implicit_target = muon_type_cast(target, implicit_target);
     for (size_t i = 0; i < vertex_length(implicit_target, 1); i++) {
       MuonType *next = bound_at(inductor, implicit_target, 1, i);
 
@@ -102,7 +103,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return 0;
   }
 
-  if (is_implicit_type(source) && is_implicit_type(target)) {
+  if (implicit_source != NULL && implicit_target != NULL) {
     if (source == target)
       return 0;
 
@@ -112,9 +113,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
-
-    MuonImplicitType *implicit_source = muon_type_cast(source, implicit_source);
-    MuonImplicitType *implicit_target = muon_type_cast(target, implicit_target);
 
     // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
