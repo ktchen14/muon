@@ -436,14 +436,12 @@ typedef const struct MuonDefineStmt {
 
 typedef const struct MuonViewMember {
   MUON_NODE_HEADER;
-  size_t announce_length;
   MuonName *name; // optional
   MuonView *view;
 } MuonViewMember;
 
 typedef const struct MuonRecordView {
   MUON_VIEW_HEADER;
-  size_t announce_length;
   size_t argc;
   MuonViewMember *argv[] MUON_HINT(counted_by(argc));
 } MuonRecordView;

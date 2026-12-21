@@ -215,30 +215,6 @@ static inline MuonNode *node_at(MuonNode *node, size_t i) {
   unreachable();
 }
 
-/// Return the announce length of the abstract @a node
-static inline size_t node_announce_length(MuonNode *node) {
-  switch ON_ABSTRACT_NODE(node) {
-    case IS_CONCRETE_NODE(MuonDatatypeStmt *datatype_stmt)
-      return datatype_stmt->argc + 1;
-
-    case MUON_DEFINE_STMT:
-      return 1;
-
-    case IS_CONCRETE_NODE(MuonViewMember *view_member)
-      return view_member->announce_length;
-
-    case IS_CONCRETE_NODE(MuonRecordView *record_view)
-      return record_view->announce_length;
-
-    case MUON_VARIABLE_VIEW:
-      return 1;
-
-    default:
-      return 0;
-  }
-  unreachable();
-}
-
 struct MuonVectorExpr *vector_expr_allocate(MuonEngine *engine, size_t argc)
   MUON_HINT_SUFFIX(nonnull);
 

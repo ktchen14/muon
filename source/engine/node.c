@@ -570,10 +570,7 @@ MuonViewMember *muon_view_member(
   if ((result = node_allocate(engine, sizeof(MuonViewMember))) == NULL)
     return NULL;
   *result = (MuonViewMember) {
-    .as_node.tag = MUON_VIEW_MEMBER_NODE,
-    .name = name,
-    .view = view,
-    .announce_length = node_announce_length(&view->as_node),
+    .as_node.tag = MUON_VIEW_MEMBER_NODE, .name = name, .view = view
   };
   return assign_node(engine, &result->as_node), result;
 }
@@ -625,14 +622,6 @@ MuonRecordView *record_view_activate(
     assert(view->argv[i]->as_node.engine == engine);
   }
 
-  size_t announce_length = 0;
-  for (size_t i = 0; i < view->argc; i++) {
-    size_t n = node_announce_length(&view->argv[i]->as_node);
-    if (rare(__builtin_add_overflow(announce_length, n, &announce_length)))
-      return NULL;
-  }
-
-  view->announce_length = announce_length;
   return assign_node(engine, &view->as_node), view;
 }
 
