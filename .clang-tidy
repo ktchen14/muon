@@ -13,6 +13,7 @@ Checks:
 - "-readability-isolate-declaration"
 - "-readability-math-missing-parentheses"
 - "-readability-named-parameter"
+- "-readability-suspicious-call-argument"
 # Actually wanted but need to configure/ignore
 - "-readability-magic-numbers"
 - "-readability-function-cognitive-complexity"

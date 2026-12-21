@@ -124,7 +124,7 @@ void (inductor_debug)( //-
     if (rule.tag == ADJUST_RULE)
       debug("color=blue,");
     if (rule.tag == PROJECTED_RULE)
-      debug("style=dashed,");
+      debug("color=maroon,");
 
     debug("];\n");
   }

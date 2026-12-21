@@ -79,8 +79,7 @@ static MuonType *implicit_solution(
   MuonType *source = charge ? &type->as_type : vertex;
   MuonType *target = charge ? vertex : &type->as_type;
 
-  size_t k;
-  const Rule *rule = rule_search(inductor, source, target, &k);
+  const Rule *rule = rule_search(inductor, source, target, NULL);
   assert(rule != NULL);
 
   // It's implied by a path through its center, so the bound comes from there

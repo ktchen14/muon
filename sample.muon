@@ -2,7 +2,7 @@
 
 # isnumber = (lambda x = x) :: Integer -> Integer
 
-f = ∀(u: u -> *) lambda x = [x, 1]
+f = ∀(u: u -> *) lambda x = [[x], [1]]
 # g = f true
 
 # id = ∀(t: t -> t) lambda x = x

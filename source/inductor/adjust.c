@@ -288,15 +288,27 @@ MuonType *adjust(
 
     for (size_t i = 0; i < vertex_length(type, item.charge); i++) {
       MuonType *vertex = bound_at(inductor, type, item.charge, i);
-      Attitude next = {vertex, item.charge};
 
-      // A projected rule's coercion is carried by another bound of the type
       MuonType *source = item.charge ? item.type : vertex;
       MuonType *target = item.charge ? vertex : item.type;
-      size_t k;
-      if (rule_search(inductor, source, target, &k)->tag == PROJECTED_RULE)
-        continue;
 
+      // If the vertex is a projected bound of the type, then the rule between
+      // the vertex and the result is the path through the type
+      const Rule *rule = rule_search(inductor, source, target, NULL);
+      assert(rule != NULL);
+
+      // The rule between the vertex and the result, as for the type
+      MuonType *next_source = item.charge ? result : vertex;
+      MuonType *next_target = item.charge ? vertex : result;
+
+      if (rule->tag == PROJECTED_RULE) {
+        if (rule_assure(inductor, next_source, next_target, PROJECTED_RULE, item.type)
+            == -1)
+          goto except;
+        continue;
+      }
+
+      Attitude next = {vertex, item.charge};
       if (!is_implicit_type(next.type)) {
         if ((next.type = adjust_step(&adjuster, next)) == NULL)
           goto except;
@@ -307,6 +319,14 @@ MuonType *adjust(
 
       if (adjustment_edge(&adjuster, next, result) == NULL)
         goto except;
+
+      // If the vertex is adjusted, then the rule between the vertex and the
+      // result is the path through its adjustment
+      if (next.type != vertex) {
+        if (rule_assure(inductor, next_source, next_target, PROJECTED_RULE, next.type)
+            == -1)
+          goto except;
+      }
     }
   }
 

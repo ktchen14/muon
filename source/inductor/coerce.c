@@ -26,54 +26,65 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   MuonImplicitType *implicit_target = muon_type_cast(target, implicit_target);
 
   if (implicit_source != NULL && implicit_target == NULL) {
-    size_t k;
-    if (rule_search(inductor, source, target, &k) != NULL)
+    if (rule_search(inductor, source, target, NULL) != NULL)
       return 0;
 
-    MuonType *proxy;
-    if ((proxy = adjust(inductor, target, source->rank, 1)) == NULL)
+    MuonType *origin = target;
+    if ((target = adjust(inductor, origin, source->rank, 1)) == NULL)
       return -1;
+    _Bool adjusted = target != origin;
 
-    // If target has to be adjusted, then source ⇒ target is the path
-    // source ⇒ proxy ⇒ target, and coercing source to proxy carries it out
-    if (proxy == target) {
-      if (rule_assure(inductor, source, target, NORMAL_RULE, NULL) == -1)
-        return -1;
-    } else {
-      if (rule_assure(inductor, source, target, PROJECTED_RULE, proxy) == -1)
-        return -1;
-      if (coerce(inductor, source, proxy) == -1)
+    // If origin has to be adjusted, then source ⇒ origin is the path
+    // source ⇒ target ⇒ origin
+    if (adjusted) {
+      if (rule_assure(inductor, source, origin, PROJECTED_RULE, target) == -1)
         return -1;
     }
 
-    // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target
+    if (rule_assure(inductor, source, target, NORMAL_RULE, NULL) == -1)
+      return -1;
+
+    // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target and a ⇒ origin
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
       MuonType *a = bound_at(inductor, implicit_source, 0, i);
-      if (a == target || rule_search(inductor, a, target, &k) != NULL)
+
+      if (adjusted) {
+        // Record a ⇒ origin as a ⇒ target ⇒ origin
+        if (a != origin) {
+          if (rule_assure(inductor, a, origin, PROJECTED_RULE, target) == -1)
+            return -1;
+        }
+      }
+
+      if (a == target || rule_search(inductor, a, target, NULL) != NULL)
         continue;
 
-      int result;
+      // If a ⇒ source is a projected rule, then so is a ⇒ target
+      Rule *rule = rule_search(inductor, a, source, NULL);
+      assert(rule != NULL);
+      if (rule->tag == PROJECTED_RULE) {
+        if (rule_assure(inductor, a, target, PROJECTED_RULE, source) == -1)
+          return -1;
+        continue;
+      }
 
-      // If source ⇒ target or a ⇒ source is a projected rule, then a ⇒ target
-      // is only recorded. Its coercion is carried out through the realized
-      // rule that the projected rule stands for.
-      if (proxy != target ||
-          rule_search(inductor, a, source, &k)->tag == PROJECTED_RULE)
-        result = rule_assure(inductor, a, target, PROJECTED_RULE, source);
+      // Just create the edge; it's indirect, through source, if a's reduction
+      // traverses the edge a ⇒ source, i.e. when source's rank ≤ a
+      if (is_implicit_type(a) && target->rank <= a->rank) {
+        RuleTag tag = NORMAL_RULE;
+        MuonType *center = NULL;
+        if (source->rank <= a->rank)
+          tag = INDIRECT_RULE, center = source;
+
+        if (rule_assure(inductor, a, target, tag, center) == -1)
+          return -1;
+        continue;
+      }
 
       // We know that target isn't an implicit type. So, if a is an implicit
       // type, then the edge a ⇒ target satisfies the rank invariant only if
-      // target's rank ≤ a. In this case, just create the edge; it's indirect,
-      // through source, if a's reduction traverses the edge a ⇒ source, i.e.
-      // when source's rank ≤ a. Otherwise, we have to call coerce().
-      else if (is_implicit_type(a) && target->rank <= a->rank)
-        result = source->rank <= a->rank
-            ? rule_assure(inductor, a, target, INDIRECT_RULE, source)
-            : rule_assure(inductor, a, target, NORMAL_RULE, NULL);
-      else
-        result = coerce(inductor, a, target);
-
-      if (result == -1)
+      // target's rank ≤ a. Otherwise, we have to call coerce().
+      if (coerce(inductor, a, target) == -1)
         return -1;
     }
 
@@ -81,54 +92,65 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   if (implicit_source == NULL && implicit_target != NULL) {
-    size_t k;
-    if (rule_search(inductor, source, target, &k) != NULL)
+    if (rule_search(inductor, source, target, NULL) != NULL)
       return 0;
 
-    MuonType *proxy;
-    if ((proxy = adjust(inductor, source, target->rank, 0)) == NULL)
+    MuonType *origin = source;
+    if ((source = adjust(inductor, origin, target->rank, 0)) == NULL)
       return -1;
+    _Bool adjusted = source != origin;
 
-    // If source has to be adjusted, then source ⇒ target is the path
-    // source ⇒ proxy ⇒ target, and coercing proxy to target carries it out
-    if (proxy == source) {
-      if (rule_assure(inductor, source, target, NORMAL_RULE, NULL) == -1)
-        return -1;
-    } else {
-      if (rule_assure(inductor, source, target, PROJECTED_RULE, proxy) == -1)
-        return -1;
-      if (coerce(inductor, proxy, target) == -1)
+    // If origin has to be adjusted, then origin ⇒ target is the path
+    // origin ⇒ source ⇒ target
+    if (adjusted) {
+      if (rule_assure(inductor, origin, target, PROJECTED_RULE, source) == -1)
         return -1;
     }
 
-    // ∀(b) | ∃(target ⇒ b), assure that source ⇒ b
+    if (rule_assure(inductor, source, target, NORMAL_RULE, NULL) == -1)
+      return -1;
+
+    // ∀(b) | ∃(target ⇒ b), assure that source ⇒ b and origin ⇒ b
     for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
       MuonType *b = bound_at(inductor, implicit_target, 1, j);
-      if (b == source || rule_search(inductor, source, b, &k) != NULL)
+
+      if (adjusted) {
+        // Record origin ⇒ b as origin ⇒ source ⇒ b
+        if (b != origin) {
+          if (rule_assure(inductor, origin, b, PROJECTED_RULE, source) == -1)
+            return -1;
+        }
+      }
+
+      if (b == source || rule_search(inductor, source, b, NULL) != NULL)
         continue;
 
-      int result;
+      // If target ⇒ b is a projected rule, then so is source ⇒ b
+      Rule *rule = rule_search(inductor, target, b, NULL);
+      assert(rule != NULL);
+      if (rule->tag == PROJECTED_RULE) {
+        if (rule_assure(inductor, source, b, PROJECTED_RULE, target) == -1)
+          return -1;
+        continue;
+      }
 
-      // If source ⇒ target or target ⇒ b is a projected rule, then source ⇒ b
-      // is only recorded. Its coercion is carried out through the realized
-      // rule that the projected rule stands for.
-      if (proxy != source ||
-          rule_search(inductor, target, b, &k)->tag == PROJECTED_RULE)
-        result = rule_assure(inductor, source, b, PROJECTED_RULE, target);
+      // Just create the edge; it's indirect, through target, if b's reduction
+      // traverses the edge target ⇒ b, i.e. when target's rank ≤ b
+      if (is_implicit_type(b) && source->rank <= b->rank) {
+        RuleTag tag = NORMAL_RULE;
+        MuonType *center = NULL;
+        if (target->rank <= b->rank)
+          tag = INDIRECT_RULE, center = target;
+
+        if (rule_assure(inductor, source, b, tag, center) == -1)
+          return -1;
+        continue;
+      }
 
       // We know that source isn't an implicit type. So, if b is an implicit
       // type, then the edge source ⇒ b satisfies the rank invariant only if
-      // source's rank ≤ b. In this case, just create the edge; it's indirect,
-      // through target, if b's reduction traverses the edge target ⇒ b, i.e.
-      // when target's rank ≤ b. Otherwise, we have to call coerce().
-      else if (is_implicit_type(b) && source->rank <= b->rank)
-        result = target->rank <= b->rank
-            ? rule_assure(inductor, source, b, INDIRECT_RULE, target)
-            : rule_assure(inductor, source, b, NORMAL_RULE, NULL);
-      else
-        result = coerce(inductor, source, b);
-
-      if (result == -1)
+      // source's rank ≤ b. Otherwise, we have to call coerce().
+      if (coerce(inductor, source, b) == -1)
         return -1;
     }
 
@@ -150,19 +172,27 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     // with each b | ∃(target ⇒ b) through source ⇒ b below.
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
       MuonType *a = bound_at(inductor, implicit_source, 0, i);
-      if (a == target || rule_search(inductor, a, target, &k) != NULL)
+      if (a == target || rule_search(inductor, a, target, NULL) != NULL)
         continue;
 
-      int result;
-
       // If a ⇒ source is a projected rule, then a ⇒ target is only recorded
-      if (rule_search(inductor, a, source, &k)->tag == PROJECTED_RULE)
-        result = rule_assure(inductor, a, target, PROJECTED_RULE, source);
+      if (rule_search(inductor, a, source, NULL)->tag == PROJECTED_RULE) {
+        if (rule_assure(inductor, a, target, PROJECTED_RULE, source) == -1)
+          return -1;
+        continue;
+      }
 
       // If a isn't an implicit type, then the edge a ⇒ target satisfies the
-      // rank invariant only if a's rank ≤ target. In this case, just create
-      // the edge. Whether it's redundant, and so indirect through source,
-      // depends on which reduction includes it:
+      // rank invariant only if a's rank ≤ target. Otherwise, we have to call
+      // coerce().
+      if (!is_implicit_type(a) && a->rank > target->rank) {
+        if (coerce(inductor, a, target) == -1)
+          return -1;
+        continue;
+      }
+
+      // Just create the edge. Whether it's redundant, and so indirect through
+      // source, depends on which reduction includes it:
       //
       // - If a's rank ≤ target's, then a reduction of target will include a.
       //   The edge is redundant only if target will already include a
@@ -174,27 +204,23 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       //   target's and a's.
       //
       // Either way, the edge is indirect when source's rank lies between a's
-      // and target's. Otherwise, we have to call coerce().
-      else if (is_implicit_type(a) || a->rank <= target->rank)
-        result = a->rank <= source->rank && source->rank <= target->rank ||
-                target->rank <= source->rank && source->rank <= a->rank
-            ? rule_assure(inductor, a, target, INDIRECT_RULE, source)
-            : rule_assure(inductor, a, target, NORMAL_RULE, NULL);
-      else
-        result = coerce(inductor, a, target);
-
-      if (result == -1)
+      // and target's.
+      if (a->rank <= source->rank && source->rank <= target->rank ||
+          target->rank <= source->rank && source->rank <= a->rank) {
+        if (rule_assure(inductor, a, target, INDIRECT_RULE, source) == -1)
+          return -1;
+      } else if (rule_assure(inductor, a, target, NORMAL_RULE, NULL) == -1)
         return -1;
     }
 
     // ∀(b) | ∃(target ⇒ b), assure that source ⇒ b
     for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
       MuonType *b = bound_at(inductor, implicit_target, 1, j);
-      if (b == source || rule_search(inductor, source, b, &k) != NULL)
+      if (b == source || rule_search(inductor, source, b, NULL) != NULL)
         continue;
 
       // Coercing source to b pairs each a | ∃(a ⇒ source) with b
-      if (rule_search(inductor, target, b, &k)->tag != PROJECTED_RULE) {
+      if (rule_search(inductor, target, b, NULL)->tag != PROJECTED_RULE) {
         if (coerce(inductor, source, b) == -1)
           return -1;
         continue;

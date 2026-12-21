@@ -183,18 +183,24 @@ struct Inductor {
 }
 
 /// Return the rule @a source ⇒ @a target in the @a inductor, or NULL if it
-/// isn't there. Either way, store into @a offset where the search stopped, as
-/// an offset from its hash code; if it isn't there, that's where to insert it.
-[[gnu::nonnull]] static inline Rule *rule_search(const Inductor *inductor,
-    MuonType *source, MuonType *target, size_t *i) {
+/// isn't there. Either way, unless @a offset is NULL, store into it where the
+/// search stopped, as an offset from its hash code; if it isn't there, that's
+/// where to insert it.
+[[gnu::nonnull(1, 2, 3)]] static inline Rule *rule_search(
+    const Inductor *inductor, MuonType *source, MuonType *target,
+    size_t *offset) {
   Hash hash = rule_hash(source, target);
 
   Rule *rule;
-  for (*i = 0; (rule = hash_at(inductor->rule, hash, *i)) != NULL; (*i)++) {
+  size_t i;
+  for (i = 0; (rule = hash_at(inductor->rule, hash, i)) != NULL; i++) {
     if (rule->hash == hash && rule->source == source && rule->target == target)
-      return rule;
+      break;
   }
-  return NULL;
+
+  if (offset != NULL)
+    *offset = i;
+  return rule;
 }
 
 /// Insert the rule @a source ⇒ @a target into the @a inductor at the
@@ -267,7 +273,7 @@ static inline Rule *rule_insert(Inductor *inductor,
   }
 
   // A rehash can move the rule, so find it again
-  return rule_search(inductor, source, target, &offset);
+  return rule_search(inductor, source, target, NULL);
 }
 
 /// Insert the rule @a source ⇒ @a target, with the @a tag and @a center, into
