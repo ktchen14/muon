@@ -9,40 +9,32 @@
 #include <stddef.h>
 #include <stdlib.h>
 
-/// A name bound to a node, or the start of a scope
-typedef struct Binding {
-  /// The binding of the same name that this shadows, or @c NULL if there's none.
-  /// If this is the start of a scope, then the start of the enclosing scope.
-  struct Binding *shadow;
+/// A name in scope, or the start of a scope
+typedef struct RosterItem {
+  /// What the name refers to. If this is the start of a scope, then its node is
+  /// the node that the scope belongs to.
+  struct Referent referent;
+
+  /// What the name referred to before this, or @c NULL if it wasn't in scope
+  Referent *shadow;
 
   /// The name, or @c NULL if this is the start of a scope
   MuonName *name;
 
-  /// The node that the name is bound to, or that the scope belongs to
-  MuonNode *node;
-} Binding;
-
-typedef struct {
-  Hash hash;
-
-  MuonName *name;
-
-  /// The innermost binding of the name, or @c NULL if it isn't bound
-  Binding *binding;
+  /// The start of the scope that this is in, or @c NULL if it isn't in one
+  const struct RosterItem *scope;
 } RosterItem;
 
-/// The names in scope
+/// The names in scope, each of which has its innermost referent as its referent
 typedef struct {
-  /// Holds each binding in scope, and nothing else
+  /// Holds each item in the roster, and nothing else
   Zone zone;
 
-  /// The most recent binding
-  Binding *binding;
+  /// The most recent item
+  const RosterItem *item;
 
   /// The start of the innermost scope
-  Binding *scope;
-
-  HashVector(RosterItem) item;
+  const RosterItem *scope;
 } Roster;
 
 detect_t *detect_initialize(
@@ -82,83 +74,47 @@ detect_t *detect_initialize(
   return detect;
 }
 
-/// Return the hash code of the @a name
-[[gnu::const]] static inline Hash name_hash(MuonName *name) {
-  return hash_object(name) | ~((Hash) -1 >> 1);
+/// Return the node that the @a name refers to, or @c NULL if it isn't in scope
+[[gnu::nonnull]] static MuonNode *roster_search(MuonName *name) {
+  auto referent = *name_referent(name);
+  return referent != NULL ? referent->node : NULL;
 }
 
-/// Return the item of the @a name in the @a roster
-///
-/// If there's none, then set @a offset to the offset to insert it at.
-[[gnu::nonnull]] static RosterItem *roster_item(
-    const Roster *roster, MuonName *name, size_t *offset) {
-  Hash hash = name_hash(name);
-
-  RosterItem *item;
-  for (*offset = 0; (item = hash_at(roster->item, hash, *offset)) != NULL;
-       (*offset)++) {
-    if (item->name == name)
-      return item;
-  }
-  return NULL;
-}
-
-/// Return the node that the @a name is bound to in the @a roster
-[[gnu::nonnull]] static MuonNode *roster_search(
-    const Roster *roster, MuonName *name) {
-  const RosterItem *item = roster_item(roster, name, &(size_t) {0});
-  if (item == NULL || item->binding == NULL)
-    return NULL;
-  return item->binding->node;
-}
-
-/// Bind the @a name to the @a node in the innermost scope of the @a roster
+/// Make the @a name refer to the @a node in the innermost scope of the @a roster
 [[gnu::nonnull]] static int roster_announce(
     Roster *roster, MuonName *name, MuonNode *node) {
-  size_t offset;
-  RosterItem *item = roster_item(roster, name, &offset);
-
-  Binding *binding;
-  if ((binding = zone_allocate(&roster->zone, Binding)) == NULL)
+  RosterItem *item;
+  if ((item = zone_allocate(&roster->zone, RosterItem)) == NULL)
     return -1;
-  *binding = (Binding) {
-    .shadow = item != NULL ? item->binding : NULL,
+  *item = (RosterItem) {
+    .referent.node = node,
+    .shadow = *name_referent(name),
     .name = name,
-    .node = node,
+    .scope = roster->scope,
   };
-  roster->binding = binding;
-
-  if (item != NULL)
-    return item->binding = binding, 0;
-
-  RosterItem next = {name_hash(name), name, binding};
-  HashVector(RosterItem) vector;
-  if ((vector = hash_insert(roster->item, &next, offset)) == NULL)
-    return -1;
-  return roster->item = vector, 0;
+  *name_referent(name) = &item->referent;
+  return roster->item = item, 0;
 }
 
 /// Enter a scope that belongs to the @a node
 [[gnu::nonnull]] static int roster_enter(Roster *roster, MuonNode *node) {
-  Binding *scope;
-  if ((scope = zone_allocate(&roster->zone, Binding)) == NULL)
+  RosterItem *item;
+  if ((item = zone_allocate(&roster->zone, RosterItem)) == NULL)
     return -1;
-  *scope = (Binding) {.shadow = roster->scope, .node = node};
-  return roster->binding = roster->scope = scope, 0;
+  *item = (RosterItem) {.referent.node = node, .scope = roster->scope};
+  return roster->item = roster->scope = item, 0;
 }
 
 /// Leave the innermost scope of the @a roster
 [[gnu::nonnull]] static void roster_leave(Roster *roster) {
-  Binding *binding;
-  while ((binding = roster->binding) != roster->scope) {
-    roster_item(roster, binding->name, &(size_t) {0})->binding =
-      binding->shadow;
-    roster->binding =
-      zone_deallocate(&roster->zone, binding, sizeof(*binding));
+  const RosterItem *item;
+  while ((item = roster->item) != roster->scope) {
+    *name_referent(item->name) = item->shadow;
+    roster->item = zone_deallocate(&roster->zone, item, sizeof(*item));
   }
 
-  roster->scope = binding->shadow;
-  roster->binding = zone_deallocate(&roster->zone, binding, sizeof(*binding));
+  roster->scope = item->scope;
+  roster->item = zone_deallocate(&roster->zone, item, sizeof(*item));
 }
 
 static const MuonExport *module_search(
@@ -173,24 +129,26 @@ static const MuonExport *module_search(
   return NULL;
 }
 
-/// Announce each name in the view @a root
-[[gnu::nonnull]] static int view_announce(Roster *roster, MuonView *root) {
-  MuonNode *node = &root->as_node, *next;
+/// Announce each name in the @a view
+[[gnu::nonnull]] static int view_announce(Roster *roster, MuonView *view) {
+  MuonNode *node = &view->as_node, *next;
   do {
     while ((next = node_at(node, node_cursor(node)->i++)) != NULL)
       node = node_continue(node, next);
 
-    switch ON_ABSTRACT_NODE(node) {
-      case IS_CONCRETE_NODE(MuonVariableView *variable_view)
-        if (roster_announce(roster, variable_view->name, node) == -1)
-          return -1;
-        break;
+    MuonVariableView *variable_view;
+    if ((variable_view = muon_node_cast(node, variable_view)) == NULL)
+      continue;
 
-      default:
-        break;
-    }
+    if (roster_announce(roster, variable_view->name, node) == -1)
+      goto except;
   } while ((node = node_return(node)) != NULL);
+
   return 0;
+
+except:
+  while ((node = node_return(node)) != NULL);
+  return -1;
 }
 
 /// Announce each name that the @a stmt defines
@@ -264,9 +222,7 @@ detect_t *detect_node(detect_t *detect, MuonNode *root) {
   assert(script != NULL);
 
   // Leave room in each area for its header and the allocator's own header
-  Roster roster = {.zone = zone_create(4096 - 32, _Alignof(Binding))};
-  if ((roster.item = hash_allocate(RosterItem, 64)) == NULL)
-    return NULL;
+  Roster roster = {.zone = zone_create(4096 - 32, _Alignof(RosterItem))};
 
   MuonNode *node = root, *next;
   do {
@@ -277,12 +233,12 @@ detect_t *detect_node(detect_t *detect, MuonNode *root) {
       node = node_continue(node, next);
     }
 
-    if (roster.scope != NULL && node == roster.scope->node)
+    if (roster.scope != NULL && node == roster.scope->referent.node)
       roster_leave(&roster);
 
     switch ON_ABSTRACT_NODE(node) {
       case IS_CONCRETE_NODE(MuonNameExpr *name_expr) {
-        MuonNode *target = roster_search(&roster, name_expr->name);
+        MuonNode *target = roster_search(name_expr->name);
         if (target != NULL) {
           size_t offset = detect_node_offset(
               detect->result, &name_expr->as_node);
@@ -296,7 +252,7 @@ detect_t *detect_node(detect_t *detect, MuonNode *root) {
       }
 
       case IS_CONCRETE_NODE(MuonSwitchCase *switch_case) {
-        MuonNode *target = roster_search(&roster, switch_case->name);
+        MuonNode *target = roster_search(switch_case->name);
         assert(target != NULL);
         size_t offset = detect_node_offset(
             detect->result, &switch_case->as_node);
@@ -305,7 +261,7 @@ detect_t *detect_node(detect_t *detect, MuonNode *root) {
       }
 
       case IS_CONCRETE_NODE(MuonNameSign *name_sign) {
-        MuonNode *target = roster_search(&roster, name_sign->name);
+        MuonNode *target = roster_search(name_sign->name);
         assert(target != NULL);
         size_t offset = detect_node_offset(detect->result, &name_sign->as_node);
         detect->result->data[offset] = target;
@@ -317,12 +273,12 @@ detect_t *detect_node(detect_t *detect, MuonNode *root) {
     }
   } while ((node = node_return(node)) != NULL);
 
-  assert(roster.binding == NULL);
-  vector_delete(roster.item);
+  assert(roster.item == NULL);
   return detect;
 
 except:
-  zone_delete(&roster.zone);
-  vector_delete(roster.item);
+  // Leave each scope so that no name keeps its referent
+  while (roster.scope != NULL)
+    roster_leave(&roster);
   return NULL;
 }

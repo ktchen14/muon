@@ -28,10 +28,15 @@ MuonName *muon_name(
   size_t size = length + 1;
   if (struct_size_overflow(MuonName, text, &size))
     return errno = ENOMEM, NULL;
+  if (struct_size_overflow(NameHeader, name, &size))
+    return errno = ENOMEM, NULL;
 
-  struct MuonName *name;
-  if ((name = engine_allocate(engine, size)) == NULL)
+  NameHeader *header;
+  if ((header = engine_allocate(engine, size)) == NULL)
     return NULL;
+  *header = (NameHeader) {};
+
+  struct MuonName *name = (void *) header->name;
   *name = (MuonName) {.engine = engine, .length = length};
   memcpy(name->text, text, length);
   name->text[length] = '\0';

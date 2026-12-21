@@ -76,7 +76,7 @@ Zone zone_create(size_t area, size_t unit);
  *   @a zone, or @c NULL if there's none
  */
 [[gnu::nonnull]] static inline void *zone_deallocate(
-    Zone *zone, void *object, size_t size) {
+    Zone *zone, const void *object, size_t size) {
   assert(zone->data != NULL);
   assert(object == &zone->data[zone->volume]);
   (void) object;
