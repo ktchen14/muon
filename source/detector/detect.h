@@ -1,6 +1,7 @@
 #ifndef MU_DETECTOR_DETECT_I
 #define MU_DETECTOR_DETECT_I
 
+#include "../common.h"
 #include "../engine.h"
 #include "../status.h"
 
@@ -14,11 +15,22 @@ typedef struct {
   MuonNode *data[/* total */];
 } detect_result_t;
 
+typedef const struct Announcement Announcement;
+
 typedef struct {
   mu_status_t *status;
   detect_result_t *result;
   const MuonModule *module;
-} detect_t;
+
+  /// Zone to allocate each announcment in
+  Zone zone;
+
+  /// The most recent announcement
+  Announcement *announcement;
+
+  /// The start of the innermost scope
+  Announcement *scope;
+} Detector;
 
 MUON_HINT(nonnull, pure)
 static inline size_t detect_node_offset(
@@ -43,18 +55,13 @@ static inline MuonNode *detect_evince_loose(
   return detect->data[offset];
 }
 
-MUON_HINT(nonnull, pure)
-static inline const detect_result_t *detect_result(const detect_t *detect) {
-  return detect->result;
-}
-
-detect_t *detect_initialize(
-    detect_t *detect,
+Detector *detect_initialize(
+    Detector *detector,
     const MuonEngine *engine,
     mu_status_t *status,
     const MuonModule *module)
   MUON_HINT_SUFFIX(nonnull);
 
-detect_t *detect_node(detect_t *detect, MuonNode *root);
+Detector *detect_node(Detector *detector, MuonNode *root);
 
 #endif /* MU_DETECTOR_DETECT_I */

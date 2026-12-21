@@ -61,15 +61,15 @@ int main(int argc, char *argv[/* argc */]) {
     goto except_scan;
   }
 
-  detect_t detect;
-  if (detect_initialize(&detect, engine, &status, module) == NULL)
+  Detector detector;
+  if (detect_initialize(&detector, engine, &status, module) == NULL)
     assert(0);
 
-  if (detect_node(&detect, &script->as_node) == NULL)
+  if (detect_node(&detector, &script->as_node) == NULL)
     assert(0);
 
   MuonInductor inductor;
-  if (muon_induce_initialize(&inductor, engine, &detect, module) == NULL)
+  if (muon_induce_initialize(&inductor, engine, &detector, module) == NULL)
     assert(0);
 
   if (induce_script(&inductor, script) == NULL)
@@ -97,7 +97,7 @@ int main(int argc, char *argv[/* argc */]) {
 
   // if (getenv("LLVM") != NULL) {
   //   author_t *author, _author;
-  //   if ((author = author_initialize(&_author, detect_result(&detect),
+  //   if ((author = author_initialize(&_author, detect_result(&detector),
   //   &induce))
   //       == NULL)
   //     assert(0);

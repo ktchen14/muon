@@ -10,9 +10,9 @@
 
 /// Initialize the @a inductor to handle nodes and types in the @a engine
 MuonInductor *muon_induce_initialize(
-    MuonInductor *induce,
+    MuonInductor *inductor,
     MuonEngine *engine,
-    const detect_t *detect,
+    const Detector *detector,
     const MuonModule *module)
   MUON_HINT_SUFFIX(nonnull);
 

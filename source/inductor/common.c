@@ -10,9 +10,9 @@
 MuonInductor *muon_induce_initialize(
     MuonInductor *inductor,
     MuonEngine *opaque,
-    const detect_t *detect,
+    const Detector *detector,
     const MuonModule *module) {
-  assert(detect_result(detect)->engine == opaque);
+  assert(detector->result->engine == opaque);
 
   HashVector(Rule) rule;
   if ((rule = hash_allocate(Rule, 1024)) == NULL)
@@ -28,7 +28,7 @@ MuonInductor *muon_induce_initialize(
 
   *inductor = (MuonInductor) {
     .engine = opaque,
-    .detect = detect_result(detect),
+    .detect = detector->result,
     .module = module,
     .rule = rule,
     .bound = bound,

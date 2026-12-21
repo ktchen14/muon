@@ -38,16 +38,16 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  detect_t detect;
-  if (detect_initialize(&detect, &engine, &status, module) == NULL)
+  Detector detector;
+  if (detect_initialize(&detector, &engine, &status, module) == NULL)
     return EXIT_FAILURE;
-  if (detect_node(&detect, &script->as_node) == NULL) {
+  if (detect_node(&detector, &script->as_node) == NULL) {
     fprintf(stderr, "Detect error\n");
     return EXIT_FAILURE;
   }
 
   MuonInductor inductor;
-  if (muon_induce_initialize(&inductor, &engine, &detect, module) == NULL)
+  if (muon_induce_initialize(&inductor, &engine, &detector, module) == NULL)
     return EXIT_FAILURE;
   if (induce_script(&inductor, script) == NULL) {
     fprintf(stderr, "Induce error\n");
