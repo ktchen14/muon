@@ -72,8 +72,10 @@ Zone zone_create(size_t area, size_t unit);
  * @param zone the zone that the object was allocated in
  * @param object the object to deallocate
  * @param size size of the object
+ * @return the most recently allocated object that's still allocated in the
+ *   @a zone, or @c NULL if there's none
  */
-[[gnu::nonnull]] static inline void zone_deallocate(
+[[gnu::nonnull]] static inline void *zone_deallocate(
     Zone *zone, void *object, size_t size) {
   assert(zone->data != NULL);
   assert(object == &zone->data[zone->volume]);
@@ -83,6 +85,8 @@ Zone zone_create(size_t area, size_t unit);
 
   if (rare((zone->volume += size) >= zone->area))
     zone_reduce(zone);
+
+  return zone->data != NULL ? &zone->data[zone->volume] : NULL;
 }
 
 #endif /* MUON_COMMON_ZONE_I */

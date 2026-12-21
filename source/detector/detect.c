@@ -11,9 +11,6 @@
 
 /// A name bound to a node, or the start of a scope
 typedef struct Binding {
-  /// The binding announced before this one, or @c NULL if this is the first
-  struct Binding *next;
-
   /// The binding of the same name that this shadows, or @c NULL if there's none.
   /// If this is the start of a scope, then the start of the enclosing scope.
   struct Binding *shadow;
@@ -36,7 +33,7 @@ typedef struct {
 
 /// The names in scope
 typedef struct {
-  /// Holds each binding in scope
+  /// Holds each binding in scope, and nothing else
   Zone zone;
 
   /// The most recent binding
@@ -125,7 +122,6 @@ detect_t *detect_initialize(
   if ((binding = zone_allocate(&roster->zone, Binding)) == NULL)
     return -1;
   *binding = (Binding) {
-    .next = roster->binding,
     .shadow = item != NULL ? item->binding : NULL,
     .name = name,
     .node = node,
@@ -147,9 +143,7 @@ detect_t *detect_initialize(
   Binding *scope;
   if ((scope = zone_allocate(&roster->zone, Binding)) == NULL)
     return -1;
-  *scope = (Binding) {
-    .next = roster->binding, .shadow = roster->scope, .node = node
-  };
+  *scope = (Binding) {.shadow = roster->scope, .node = node};
   return roster->binding = roster->scope = scope, 0;
 }
 
@@ -159,13 +153,12 @@ detect_t *detect_initialize(
   while ((binding = roster->binding) != roster->scope) {
     roster_item(roster, binding->name, &(size_t) {0})->binding =
       binding->shadow;
-    roster->binding = binding->next;
-    zone_deallocate(&roster->zone, binding, sizeof(*binding));
+    roster->binding =
+      zone_deallocate(&roster->zone, binding, sizeof(*binding));
   }
 
   roster->scope = binding->shadow;
-  roster->binding = binding->next;
-  zone_deallocate(&roster->zone, binding, sizeof(*binding));
+  roster->binding = zone_deallocate(&roster->zone, binding, sizeof(*binding));
 }
 
 static const MuonExport *module_search(
