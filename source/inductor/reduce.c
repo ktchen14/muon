@@ -84,7 +84,7 @@ static MuonType *implicit_solution(
   assert(rule != NULL);
 
   // It's implied by a path through its center, so the bound comes from there
-  if (rule->tag == INDIRECT_RULE)
+  if (rule->tag == INDIRECT_RULE || rule->tag == PROJECTED_RULE)
     return 0;
 
   return 1;

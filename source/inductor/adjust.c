@@ -55,8 +55,10 @@ static MuonType *adjustment_edge(
   size_t offset;
   if (rule_search(inductor, source, target, &offset) != NULL)
     return result;
-  if (rule_insert(inductor, source, target, offset) == NULL)
+  Rule *rule;
+  if ((rule = rule_insert(inductor, source, target, offset)) == NULL)
     return NULL;
+  rule->tag = ADJUST_RULE;
   return result;
 }
 
@@ -287,6 +289,13 @@ MuonType *adjust(
     for (size_t i = 0; i < vertex_length(type, item.charge); i++) {
       MuonType *vertex = bound_at(inductor, type, item.charge, i);
       Attitude next = {vertex, item.charge};
+
+      // A projected rule's coercion is carried by another bound of the type
+      MuonType *source = item.charge ? item.type : vertex;
+      MuonType *target = item.charge ? vertex : item.type;
+      size_t k;
+      if (rule_search(inductor, source, target, &k)->tag == PROJECTED_RULE)
+        continue;
 
       if (!is_implicit_type(next.type)) {
         if ((next.type = adjust_step(&adjuster, next)) == NULL)

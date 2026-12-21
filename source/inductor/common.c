@@ -121,6 +121,10 @@ void (inductor_debug)( //-
 
     if (rule.tag == INDIRECT_RULE)
       debug("color=gray,");
+    if (rule.tag == ADJUST_RULE)
+      debug("color=blue,");
+    if (rule.tag == PROJECTED_RULE)
+      debug("style=dashed,");
 
     debug("];\n");
   }

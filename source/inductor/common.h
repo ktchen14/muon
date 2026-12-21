@@ -18,6 +18,14 @@ typedef struct Inductor Inductor;
 typedef enum {
   NORMAL_RULE,
   INDIRECT_RULE,
+
+  /// Relates a type to its adjustment to a lower rank
+  ADJUST_RULE,
+
+  /// Implied by a path through its center, like an INDIRECT_RULE, but with an
+  /// end whose rank is too high for the rank invariant to allow the rule. The
+  /// coercion it stands for is carried out by rules elsewhere.
+  PROJECTED_RULE,
 } RuleTag;
 
 typedef struct {
@@ -44,7 +52,7 @@ typedef struct {
 
   MuonNode *reason; // optional
 
-  MuonType *center; // INDIRECT_RULE
+  MuonType *center; // INDIRECT_RULE or PROJECTED_RULE
 } Rule;
 
 /// The i-th bound of an implicit type at a charge: the vertex at the other end
@@ -260,6 +268,23 @@ static inline Rule *rule_insert(Inductor *inductor,
 
   // A rehash can move the rule, so find it again
   return rule_search(inductor, source, target, &offset);
+}
+
+/// Insert the rule @a source ⇒ @a target, with the @a tag and @a center, into
+/// the @a inductor unless a rule @a source ⇒ @a target is already there. Return
+/// 1 if it's inserted, 0 if it was there, or -1 on error.
+static inline int rule_assure(Inductor *inductor, MuonType *source,
+    MuonType *target, RuleTag tag, MuonType *center) {
+  size_t k;
+  if (rule_search(inductor, source, target, &k) != NULL)
+    return 0;
+
+  Rule *rule;
+  if ((rule = rule_insert(inductor, source, target, k)) == NULL)
+    return -1;
+  rule->tag = tag;
+  rule->center = center;
+  return 1;
 }
 
 #endif /* MUON_INDUCTOR_COMMON_I */
