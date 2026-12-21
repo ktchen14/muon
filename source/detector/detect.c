@@ -9,19 +9,44 @@
 #include <stddef.h>
 #include <stdlib.h>
 
-typedef struct {
-  MuonName *name;
-  MuonNode *node;
-} item_t;
+/// A name bound to a node, or the start of a scope
+typedef struct Binding {
+  /// The binding announced before this one, or @c NULL if this is the first
+  struct Binding *next;
 
-typedef struct roster_t roster_t;
-struct roster_t {
-  roster_t *parent;
-  MuonNode *origin;
-  size_t length;
-  size_t volume;
-  item_t data[];
-};
+  /// The binding of the same name that this shadows, or @c NULL if there's none.
+  /// If this is the start of a scope, then the start of the enclosing scope.
+  struct Binding *shadow;
+
+  /// The name, or @c NULL if this is the start of a scope
+  MuonName *name;
+
+  /// The node that the name is bound to, or that the scope belongs to
+  MuonNode *node;
+} Binding;
+
+typedef struct {
+  Hash hash;
+
+  MuonName *name;
+
+  /// The innermost binding of the name, or @c NULL if it isn't bound
+  Binding *binding;
+} RosterItem;
+
+/// The names in scope
+typedef struct {
+  /// Holds each binding in scope
+  Zone zone;
+
+  /// The most recent binding
+  Binding *binding;
+
+  /// The start of the innermost scope
+  Binding *scope;
+
+  HashVector(RosterItem) item;
+} Roster;
 
 detect_t *detect_initialize(
     detect_t *detect,
@@ -60,30 +85,87 @@ detect_t *detect_initialize(
   return detect;
 }
 
-MUON_HINT(malloc)
-static roster_t *roster_create(
-    roster_t *roster, size_t volume, MuonNode *origin) {
-  size_t size;
-  if (rare((size = struct_size(roster_t, data, volume)) == 0))
-    return errno = ENOMEM, NULL;
-
-  roster_t *result;
-  if ((result = malloc(size)) == NULL)
-    return NULL;
-  *result = (roster_t) {.parent = roster, .volume = volume, .origin = origin};
-  return result;
+/// Return the hash code of the @a name
+[[gnu::const]] static inline Hash name_hash(MuonName *name) {
+  return hash_object(name) | ~((Hash) -1 >> 1);
 }
 
-MUON_HINT(nonnull)
-static MuonNode *roster_search(roster_t *roster, MuonName *name) {
-  do {
-    for (size_t i = 0; i < roster->length; i++) {
-      if (roster->data[i].name == name)
-        return roster->data[i].node;
-    }
-  } while ((roster = roster->parent) != NULL);
+/// Return the item of the @a name in the @a roster
+///
+/// If there's none, then set @a offset to the offset to insert it at.
+[[gnu::nonnull]] static RosterItem *roster_item(
+    const Roster *roster, MuonName *name, size_t *offset) {
+  Hash hash = name_hash(name);
 
+  RosterItem *item;
+  for (*offset = 0; (item = hash_at(roster->item, hash, *offset)) != NULL;
+       (*offset)++) {
+    if (item->name == name)
+      return item;
+  }
   return NULL;
+}
+
+/// Return the node that the @a name is bound to in the @a roster
+[[gnu::nonnull]] static MuonNode *roster_search(
+    const Roster *roster, MuonName *name) {
+  const RosterItem *item = roster_item(roster, name, &(size_t) {0});
+  if (item == NULL || item->binding == NULL)
+    return NULL;
+  return item->binding->node;
+}
+
+/// Bind the @a name to the @a node in the innermost scope of the @a roster
+[[gnu::nonnull]] static int roster_announce(
+    Roster *roster, MuonName *name, MuonNode *node) {
+  size_t offset;
+  RosterItem *item = roster_item(roster, name, &offset);
+
+  Binding *binding;
+  if ((binding = zone_allocate(&roster->zone, Binding)) == NULL)
+    return -1;
+  *binding = (Binding) {
+    .next = roster->binding,
+    .shadow = item != NULL ? item->binding : NULL,
+    .name = name,
+    .node = node,
+  };
+  roster->binding = binding;
+
+  if (item != NULL)
+    return item->binding = binding, 0;
+
+  RosterItem next = {name_hash(name), name, binding};
+  HashVector(RosterItem) vector;
+  if ((vector = hash_insert(roster->item, &next, offset)) == NULL)
+    return -1;
+  return roster->item = vector, 0;
+}
+
+/// Enter a scope that belongs to the @a node
+[[gnu::nonnull]] static int roster_enter(Roster *roster, MuonNode *node) {
+  Binding *scope;
+  if ((scope = zone_allocate(&roster->zone, Binding)) == NULL)
+    return -1;
+  *scope = (Binding) {
+    .next = roster->binding, .shadow = roster->scope, .node = node
+  };
+  return roster->binding = roster->scope = scope, 0;
+}
+
+/// Leave the innermost scope of the @a roster
+[[gnu::nonnull]] static void roster_leave(Roster *roster) {
+  Binding *binding;
+  while ((binding = roster->binding) != roster->scope) {
+    roster_item(roster, binding->name, &(size_t) {0})->binding =
+      binding->shadow;
+    roster->binding = binding->next;
+    zone_deallocate(&roster->zone, binding, sizeof(*binding));
+  }
+
+  roster->scope = binding->shadow;
+  roster->binding = binding->next;
+  zone_deallocate(&roster->zone, binding, sizeof(*binding));
 }
 
 static const MuonExport *module_search(
@@ -98,15 +180,8 @@ static const MuonExport *module_search(
   return NULL;
 }
 
-MUON_HINT(nonnull)
-static inline void announce(roster_t *roster, MuonName *name, MuonNode *node) {
-  assert(roster->length < roster->volume);
-  item_t item = {.name = name, .node = node};
-  roster->data[roster->length++] = item;
-}
-
-MUON_HINT(nonnull)
-static void view_announce(roster_t *roster, MuonView *root) {
+/// Announce each name in the view @a root
+[[gnu::nonnull]] static int view_announce(Roster *roster, MuonView *root) {
   MuonNode *node = &root->as_node, *next;
   do {
     while ((next = node_at(node, node_cursor(node)->i++)) != NULL)
@@ -114,167 +189,107 @@ static void view_announce(roster_t *roster, MuonView *root) {
 
     switch ON_ABSTRACT_NODE(node) {
       case IS_CONCRETE_NODE(MuonVariableView *variable_view)
-        announce(roster, variable_view->name, &variable_view->as_node);
+        if (roster_announce(roster, variable_view->name, node) == -1)
+          return -1;
         break;
 
       default:
         break;
     }
   } while ((node = node_return(node)) != NULL);
+  return 0;
 }
 
-MUON_HINT(nonnull(2))
-roster_t *handle_script(roster_t *roster, MuonScript *script) {
-  size_t announce_length = 0;
-  for (size_t i = 0; i < script->argc; i++) {
-    MuonStmt *stmt = script->argv[i];
-    announce_length += node_announce_length(&stmt->as_node);
+/// Announce each name that the @a stmt defines
+[[gnu::nonnull]] static int stmt_announce(Roster *roster, MuonStmt *stmt) {
+  switch ON_ABSTRACT_NODE(stmt) {
+    case IS_CONCRETE_NODE(MuonDatatypeStmt *datatype_stmt)
+      if (roster_announce(roster, datatype_stmt->name, &stmt->as_node) == -1)
+        return -1;
+      for (size_t i = 0; i < datatype_stmt->argc; i++) {
+        MuonDatatypeOption *option = datatype_stmt->argv[i];
+        if (roster_announce(roster, option->name, &option->as_node) == -1)
+          return -1;
+      }
+      return 0;
+
+    case IS_CONCRETE_NODE(MuonDefineStmt *define_stmt)
+      return roster_announce(roster, define_stmt->name, &stmt->as_node);
+
+    default:
+      return 0;
   }
-
-  if ((roster = roster_create(roster, announce_length, &script->as_node))
-      == NULL)
-    return NULL;
-
-  for (size_t i = 0; i < script->argc; i++) {
-    MuonStmt *stmt = script->argv[i];
-
-    switch ON_ABSTRACT_NODE(stmt) {
-      case IS_CONCRETE_NODE(MuonDatatypeStmt *datatype_stmt)
-        announce(roster, datatype_stmt->name, &datatype_stmt->as_node);
-        for (size_t j = 0; j < datatype_stmt->argc; j++) {
-          MuonDatatypeOption *option = datatype_stmt->argv[j];
-          announce(roster, option->name, &option->as_node);
-        }
-        break;
-
-      case IS_CONCRETE_NODE(MuonDefineStmt *define_stmt)
-        announce(roster, define_stmt->name, &define_stmt->as_node);
-        break;
-
-      default:
-        break;
-    }
-  }
-
-  return roster;
 }
 
-MUON_HINT(nonnull(2))
-roster_t *handle_sequence_expr(
-    roster_t *roster, MuonSequenceExpr *sequence_expr) {
-  size_t announce_length = 0;
-  for (size_t i = 0; i < sequence_expr->argc; i++) {
-    MuonStmt *stmt = sequence_expr->argv[i];
-    announce_length += node_announce_length(&stmt->as_node);
-  }
+/// If the @a node has a scope, then enter it and announce each name in it
+[[gnu::nonnull]] static int node_enter(Roster *roster, MuonNode *node) {
+  switch ON_ABSTRACT_NODE(node) {
+    case IS_CONCRETE_NODE(MuonLambdaExpr *lambda_expr)
+      if (roster_enter(roster, node) == -1)
+        return -1;
+      return view_announce(roster, lambda_expr->argument);
 
-  if ((roster = roster_create(roster, announce_length, &sequence_expr->as_node))
-      == NULL)
-    return NULL;
-
-  for (size_t i = 0; i < sequence_expr->argc; i++) {
-    MuonStmt *stmt = sequence_expr->argv[i];
-
-    switch ON_ABSTRACT_NODE(stmt) {
-      case IS_CONCRETE_NODE(MuonDatatypeStmt *datatype_stmt)
-        announce(roster, datatype_stmt->name, &datatype_stmt->as_node);
-        for (size_t j = 0; j < datatype_stmt->argc; j++) {
-          MuonDatatypeOption *option = datatype_stmt->argv[j];
-          announce(roster, option->name, &option->as_node);
-        }
-        break;
-
-      case IS_CONCRETE_NODE(MuonDefineStmt *define_stmt)
-        announce(roster, define_stmt->name, &define_stmt->as_node);
-        break;
-
-      default:
-        break;
+    case IS_CONCRETE_NODE(MuonSchemeExpr *scheme_expr) {
+      if (roster_enter(roster, node) == -1)
+        return -1;
+      MuonSchemeMember *member = scheme_expr->sign->argv[0];
+      return roster_announce(roster, member->name, &member->as_node);
     }
-  }
 
-  return roster;
+    case IS_CONCRETE_NODE(MuonSchemeSign *scheme_sign) {
+      if (roster_enter(roster, node) == -1)
+        return -1;
+      MuonSchemeMember *member = scheme_sign->argv[0];
+      return roster_announce(roster, member->name, &member->as_node);
+    }
+
+    case IS_CONCRETE_NODE(MuonSequenceExpr *sequence_expr)
+      if (roster_enter(roster, node) == -1)
+        return -1;
+      for (size_t i = 0; i < sequence_expr->argc; i++) {
+        if (stmt_announce(roster, sequence_expr->argv[i]) == -1)
+          return -1;
+      }
+      return 0;
+
+    case IS_CONCRETE_NODE(MuonScript *script)
+      if (roster_enter(roster, node) == -1)
+        return -1;
+      for (size_t i = 0; i < script->argc; i++) {
+        if (stmt_announce(roster, script->argv[i]) == -1)
+          return -1;
+      }
+      return 0;
+
+    default:
+      return 0;
+  }
 }
 
 detect_t *detect_node(detect_t *detect, MuonNode *root) {
   MuonScript *script = muon_node_cast(root, script);
   assert(script != NULL);
 
-  roster_t *roster = NULL;
-  if ((roster = handle_script(roster, script)) == NULL)
+  // Leave room in each area for its header and the allocator's own header
+  Roster roster = {.zone = zone_create(4096 - 32, _Alignof(Binding))};
+  if ((roster.item = hash_allocate(RosterItem, 64)) == NULL)
     return NULL;
 
   MuonNode *node = root, *next;
   do {
     while ((next = node_at(node, node_cursor(node)->i++)) != NULL) {
-      switch ON_ABSTRACT_NODE(node) {
-        case IS_CONCRETE_NODE(MuonLambdaExpr *lambda_expr) {
-          size_t length = node_announce_length(&lambda_expr->argument->as_node);
-
-          roster_t *next_roster;
-          if ((next_roster = roster_create(
-                   roster, length, &lambda_expr->as_node))
-              == NULL)
-            return NULL;
-          roster = next_roster;
-          view_announce(roster, lambda_expr->argument);
-          break;
-        }
-
-        case IS_CONCRETE_NODE(MuonSchemeExpr *scheme_expr) {
-          size_t length = 1;
-
-          roster_t *next_roster;
-          if ((next_roster = roster_create(
-                   roster, length, &scheme_expr->as_node))
-              == NULL)
-            return NULL;
-          roster = next_roster;
-          announce(
-              roster,
-              scheme_expr->sign->argv[0]->name,
-              &scheme_expr->sign->argv[0]->as_node);
-          break;
-        }
-
-        case IS_CONCRETE_NODE(MuonSchemeSign *scheme_sign) {
-          roster_t *next_roster;
-          if ((next_roster = roster_create(roster, 1, &scheme_sign->as_node))
-              == NULL)
-            return NULL;
-          roster = next_roster;
-          announce(
-              roster,
-              scheme_sign->argv[0]->name,
-              &scheme_sign->argv[0]->as_node);
-          break;
-        }
-
-        case IS_CONCRETE_NODE(MuonSequenceExpr *sequence_expr) {
-          roster_t *next_roster;
-          if ((next_roster = handle_sequence_expr(roster, sequence_expr))
-              == NULL)
-            return NULL;
-          roster = next_roster;
-          break;
-        }
-
-        default:
-          break;
-      }
-
+      // Enter the node's scope once, before its first child
+      if (node_cursor(node)->i == 1 && node_enter(&roster, node) == -1)
+        goto except;
       node = node_continue(node, next);
     }
 
-    if (node == roster->origin) {
-      roster_t *next_roster = roster->parent;
-      free(roster);
-      roster = next_roster;
-    }
+    if (roster.scope != NULL && node == roster.scope->node)
+      roster_leave(&roster);
 
     switch ON_ABSTRACT_NODE(node) {
       case IS_CONCRETE_NODE(MuonNameExpr *name_expr) {
-        MuonNode *target = roster_search(roster, name_expr->name);
+        MuonNode *target = roster_search(&roster, name_expr->name);
         if (target != NULL) {
           size_t offset = detect_node_offset(
               detect->result, &name_expr->as_node);
@@ -288,7 +303,7 @@ detect_t *detect_node(detect_t *detect, MuonNode *root) {
       }
 
       case IS_CONCRETE_NODE(MuonSwitchCase *switch_case) {
-        MuonNode *target = roster_search(roster, switch_case->name);
+        MuonNode *target = roster_search(&roster, switch_case->name);
         assert(target != NULL);
         size_t offset = detect_node_offset(
             detect->result, &switch_case->as_node);
@@ -297,7 +312,7 @@ detect_t *detect_node(detect_t *detect, MuonNode *root) {
       }
 
       case IS_CONCRETE_NODE(MuonNameSign *name_sign) {
-        MuonNode *target = roster_search(roster, name_sign->name);
+        MuonNode *target = roster_search(&roster, name_sign->name);
         assert(target != NULL);
         size_t offset = detect_node_offset(detect->result, &name_sign->as_node);
         detect->result->data[offset] = target;
@@ -309,5 +324,12 @@ detect_t *detect_node(detect_t *detect, MuonNode *root) {
     }
   } while ((node = node_return(node)) != NULL);
 
+  assert(roster.binding == NULL);
+  vector_delete(roster.item);
   return detect;
+
+except:
+  zone_delete(&roster.zone);
+  vector_delete(roster.item);
+  return NULL;
 }
