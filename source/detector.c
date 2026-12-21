@@ -1,8 +1,8 @@
-#include "detect.h"
+#include "detector.h"
 
-#include "../common.h"
-#include "../engine.h"
-#include "../status.h"
+#include "common.h"
+#include "engine.h"
+#include "status.h"
 
 #include <assert.h>
 #include <errno.h>

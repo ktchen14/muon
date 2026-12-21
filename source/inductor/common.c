@@ -1,6 +1,6 @@
 #include "common.h"
 
-#include "../detector/detect.h"
+#include "../detector.h"
 #include "../engine.h"
 #include "../inductor.h"
 

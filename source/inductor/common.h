@@ -4,7 +4,7 @@
 #include <muon/inductor.h> // IWYU pragma: export
 
 #include "../common.h" // IWYU pragma: export
-#include "../detector/detect.h"
+#include "../detector.h"
 #include "../engine.h" // IWYU pragma: export
 
 #include <assert.h>

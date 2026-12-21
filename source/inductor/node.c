@@ -4,7 +4,7 @@
 #include "common.h"
 #include "scheme.h"
 
-#include "../detector/detect.h"
+#include "../detector.h"
 
 #include <assert.h>
 #include <stddef.h>

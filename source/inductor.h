@@ -5,7 +5,7 @@
 #include "inductor/node.h"   // IWYU pragma: export
 #include "inductor/reduce.h" // IWYU pragma: export
 
-#include "detector/detect.h"
+#include "detector.h"
 #include "engine.h"
 
 /// Initialize the @a inductor to handle nodes and types in the @a engine

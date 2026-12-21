@@ -19,7 +19,7 @@ target_sources(muon PRIVATE
   inductor/reduce.c
   inductor/scheme.c
 
-  detector/detect.c
+  detector.c detector.h
 
   # reductor/coercion.c
 
