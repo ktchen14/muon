@@ -55,6 +55,9 @@ MuonBooleanExpr *muon_boolean_expr(MuonEngine *engine, _Bool data) {
 
 MuonCastExpr *muon_cast_expr(
     MuonEngine *engine, MuonSign *sign, MuonExpr *matter) {
+  assert(sign->as_node.engine == engine);
+  assert(matter->as_node.engine == engine);
+
   struct MuonCastExpr *result;
   if ((result = node_allocate(engine, sizeof(MuonCastExpr))) == NULL)
     return NULL;
