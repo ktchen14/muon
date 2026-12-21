@@ -8,14 +8,14 @@
 #include <assert.h>
 #include <stddef.h>
 
+typedef const struct Announcement Announcement;
+
 typedef struct {
   const MuonEngine *engine;
   size_t node_number[MUON_NODE_NUMBER];
   size_t node_offset[MUON_NODE_NUMBER];
   MuonNode *data[/* total */];
 } detect_result_t;
-
-typedef const struct Announcement Announcement;
 
 typedef struct {
   mu_status_t *status;
@@ -32,35 +32,22 @@ typedef struct {
   Announcement *scope;
 } Detector;
 
-MUON_HINT(nonnull, pure)
-static inline size_t detect_node_offset(
+[[gnu::nonnull, gnu::pure]] static inline size_t detect_node_offset(
     const detect_result_t *detect, MuonNode *node) {
   assert(node->id < detect->node_number[node->tag]);
   return detect->node_offset[node->tag] + node->id;
 }
 
-MUON_HINT(nonnull, pure)
-static inline MuonNode *detect_evince(
+[[gnu::nonnull, gnu::pure]] static inline MuonNode *referent_node(
     const detect_result_t *detect, MuonNode *node) {
-  size_t offset = detect_node_offset(detect, node);
-  MuonNode *result = detect->data[offset];
-  assert(result != NULL);
-  return result;
+  return detect->data[detect_node_offset(detect, node)];
 }
 
-MUON_HINT(nonnull, pure)
-static inline MuonNode *detect_evince_loose(
-    const detect_result_t *detect, MuonNode *node) {
-  size_t offset = detect_node_offset(detect, node);
-  return detect->data[offset];
-}
-
-Detector *detect_initialize(
+[[gnu::nonnull]] Detector *detector_initialize(
     Detector *detector,
     const MuonEngine *engine,
     mu_status_t *status,
-    const MuonModule *module)
-  MUON_HINT_SUFFIX(nonnull);
+    const MuonModule *module);
 
 Detector *detect_node(Detector *detector, MuonNode *root);
 

@@ -62,7 +62,7 @@ int main(int argc, char *argv[/* argc */]) {
   }
 
   Detector detector;
-  if (detect_initialize(&detector, engine, &status, module) == NULL)
+  if (detector_initialize(&detector, engine, &status, module) == NULL)
     assert(0);
 
   if (detect_node(&detector, &script->as_node) == NULL)

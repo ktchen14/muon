@@ -208,7 +208,7 @@ except:
 
 [[gnu::nonnull]] static MuonType *name_expr_return(
     Inductor *inductor, MuonNameExpr *expr) {
-  MuonNode *target = detect_evince_loose(inductor->detect, &expr->as_node);
+  MuonNode *target = referent_node(inductor->detect, &expr->as_node);
   if (target != NULL)
     return node_result(inductor, target);
 
@@ -301,7 +301,7 @@ except:
 [[gnu::nonnull]] static MuonType *switch_case_return(
     Inductor *inductor, MuonSwitchCase *node) {
   MuonNode *target;
-  if ((target = detect_evince(inductor->detect, &node->as_node)) == NULL)
+  if ((target = referent_node(inductor->detect, &node->as_node)) == NULL)
     abort();
   MuonType *case_type = node_result(inductor, target);
   assert(case_type->tag != MUON_SCHEME_TYPE);
@@ -405,7 +405,7 @@ except:
 
 [[gnu::nonnull]] static MuonType *name_sign_return(
     Inductor *inductor, MuonNameSign *sign) {
-  MuonNode *target = detect_evince(inductor->detect, &sign->as_node);
+  MuonNode *target = referent_node(inductor->detect, &sign->as_node);
   assert(target != NULL);
 
   if (target->tag != MUON_SCHEME_MEMBER_NODE)

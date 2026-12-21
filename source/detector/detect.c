@@ -27,7 +27,7 @@ struct Announcement {
   Announcement *scope;
 };
 
-Detector *detect_initialize(
+Detector *detector_initialize(
     Detector *detector,
     const MuonEngine *engine,
     mu_status_t *status,
@@ -77,20 +77,20 @@ Detector *detect_initialize(
   return referent != NULL ? referent->node : NULL;
 }
 
-/// Make the @a name refer to the @a node in the innermost scope
-[[gnu::nonnull]] static int detector_announce(
-    Detector *detector, MuonName *name, MuonNode *node) {
+/// Give the @a name the @a referent in the innermost scope
+[[gnu::nonnull]] static Announcement *announce(
+    Detector *detector, MuonName *name, Referent referent) {
   struct Announcement *announcement;
   if ((announcement = zone_allocate(&detector->zone, struct Announcement)) == NULL)
-    return -1;
+    return NULL;
   *announcement = (Announcement) {
-    .referent.node = node,
+    .referent = referent,
     .shadow = *name_referent(name),
     .name = name,
     .scope = detector->scope,
   };
   *name_referent(name) = &announcement->referent;
-  return detector->announcement = announcement, 0;
+  return detector->announcement = announcement;
 }
 
 /// Enter a scope that belongs to the @a node
@@ -141,7 +141,10 @@ static const MuonExport *module_search(
     if ((variable_view = muon_node_cast(node, variable_view)) == NULL)
       continue;
 
-    if (detector_announce(detector, variable_view->name, node) == -1)
+    MuonName *name = variable_view->name;
+    Referent referent = {.node = node};
+
+    if (announce(detector, name, referent) == NULL)
       goto except;
   } while ((node = node_return(node)) != NULL);
 
@@ -156,19 +159,26 @@ except:
 /// Announce each name that the @a stmt defines
 [[gnu::nonnull]] static int stmt_announce(Detector *detector, MuonStmt *stmt) {
   switch ON_ABSTRACT_NODE(stmt) {
-    case IS_CONCRETE_NODE(MuonDatatypeStmt *datatype_stmt)
-      if (detector_announce(detector, datatype_stmt->name, &stmt->as_node)
-          == -1)
+    case IS_CONCRETE_NODE(MuonDatatypeStmt *datatype_stmt) {
+      Referent referent = {.node = &stmt->as_node};
+      if (announce(detector, datatype_stmt->name, referent) == NULL)
         return -1;
+
       for (size_t i = 0; i < datatype_stmt->argc; i++) {
         MuonDatatypeOption *option = datatype_stmt->argv[i];
-        if (detector_announce(detector, option->name, &option->as_node) == -1)
+        Referent option_referent = {.node = &option->as_node};
+        if (announce(detector, option->name, option_referent) == NULL)
           return -1;
       }
       return 0;
+    }
 
-    case IS_CONCRETE_NODE(MuonDefineStmt *define_stmt)
-      return detector_announce(detector, define_stmt->name, &stmt->as_node);
+    case IS_CONCRETE_NODE(MuonDefineStmt *define_stmt) {
+      Referent referent = {.node = &stmt->as_node};
+      if (announce(detector, define_stmt->name, referent) == NULL)
+        return -1;
+      return 0;
+    }
 
     default:
       return 0;
@@ -187,14 +197,20 @@ except:
       if (detector_enter(detector, node) == -1)
         return -1;
       MuonSchemeMember *member = scheme_expr->sign->argv[0];
-      return detector_announce(detector, member->name, &member->as_node);
+      Referent referent = {.node = &member->as_node};
+      if (announce(detector, member->name, referent) == NULL)
+        return -1;
+      return 0;
     }
 
     case IS_CONCRETE_NODE(MuonSchemeSign *scheme_sign) {
       if (detector_enter(detector, node) == -1)
         return -1;
       MuonSchemeMember *member = scheme_sign->argv[0];
-      return detector_announce(detector, member->name, &member->as_node);
+      Referent referent = {.node = &member->as_node};
+      if (announce(detector, member->name, referent) == NULL)
+        return -1;
+      return 0;
     }
 
     case IS_CONCRETE_NODE(MuonSequenceExpr *sequence_expr)

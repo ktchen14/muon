@@ -39,7 +39,7 @@ int main() {
   }
 
   Detector detector;
-  if (detect_initialize(&detector, &engine, &status, module) == NULL)
+  if (detector_initialize(&detector, &engine, &status, module) == NULL)
     return EXIT_FAILURE;
   if (detect_node(&detector, &script->as_node) == NULL) {
     fprintf(stderr, "Detect error\n");
