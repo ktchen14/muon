@@ -54,7 +54,7 @@ MUON_HINT(const) static inline size_t struct_size2(
  * @param size length of the flexible array as well as the result
  * @return 1 if the result will overflow a @c size_t; otherwise 0
  */
-MUON_HINT(const) static inline _Bool struct_size_overflow(
+static inline _Bool struct_size_overflow(
     size_t nought, size_t offset, size_t member, size_t *size) {
   if (rare(*size > (SIZE_MAX - offset) / member))
     return 1;
