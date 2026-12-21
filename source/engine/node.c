@@ -10,14 +10,6 @@
 #include <stdint.h>
 #include <string.h>
 
-/// @internal Return the mutable engine of the @a node
-static inline MuonEngine *unlock_engine(struct MuonNode *node) {
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-  return (MuonEngine *) node->engine;
-#pragma GCC diagnostic pop
-}
-
 /// @internal Allocate a node of size @a size in the @a engine
 [[gnu::malloc, gnu::nonnull]]
 static inline void *node_allocate(MuonEngine *engine, size_t size) {
@@ -153,7 +145,7 @@ MuonRecordExpr *muon_record_expr(
     return NULL;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = argv[i];
-  return record_expr_activate(result);
+  return record_expr_activate(engine, result);
 }
 
 MuonSchemeExpr *muon_scheme_expr(
@@ -193,7 +185,7 @@ MuonSwitchExpr *muon_switch_expr(
     return NULL;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = argv[i];
-  return switch_expr_activate(result);
+  return switch_expr_activate(engine, result);
 }
 
 MuonSequenceExpr *muon_sequence_expr(
@@ -203,7 +195,7 @@ MuonSequenceExpr *muon_sequence_expr(
     return NULL;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = argv[i];
-  return sequence_expr_activate(result);
+  return sequence_expr_activate(engine, result);
 }
 
 MuonVectorExpr *muon_vector_expr(
@@ -238,13 +230,12 @@ struct MuonVectorExpr *vector_expr_allocate(MuonEngine *engine, size_t argc) {
   struct MuonVectorExpr *result;
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonVectorExpr) {.as_node.engine = engine, .argc = argc};
+  *result = (MuonVectorExpr) {.argc = argc};
   return result;
 }
 
-MuonVectorExpr *vector_expr_activate(struct MuonVectorExpr *expr) {
-  MuonEngine *engine = unlock_engine(&expr->as_node);
-
+MuonVectorExpr *vector_expr_activate(
+    MuonEngine *engine, struct MuonVectorExpr *expr) {
   for (size_t i = 0; i < expr->argc; i++) {
     assert(expr->argv[i] != NULL);
     assert(expr->argv[i]->as_node.engine == engine);
@@ -264,17 +255,17 @@ struct MuonRecordExpr *record_expr_allocate(MuonEngine *engine, size_t argc) {
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
   *result = (MuonRecordExpr) {
-    .as_node = {.engine = engine, .tag = MUON_RECORD_EXPR_NODE}, .argc = argc
+    .as_node.tag = MUON_RECORD_EXPR_NODE, .argc = argc
   };
   return result;
 }
 
-MuonRecordExpr *record_expr_activate(struct MuonRecordExpr *expr) {
-  MuonEngine *engine = unlock_engine(&expr->as_node);
-
-  for (size_t i = 0; i < expr->argc; i++)
-    assert(expr->argv[i] != NULL && expr->argv[i]->as_node.engine == engine);
-
+MuonRecordExpr *record_expr_activate(
+    MuonEngine *engine, struct MuonRecordExpr *expr) {
+  for (size_t i = 0; i < expr->argc; i++) {
+    assert(expr->argv[i] != NULL);
+    assert(expr->argv[i]->as_node.engine == engine);
+  }
   return assign_node(engine, &expr->as_node), expr;
 }
 
@@ -286,13 +277,12 @@ struct MuonSwitchExpr *switch_expr_allocate(MuonEngine *engine, size_t argc) {
   struct MuonSwitchExpr *result;
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonSwitchExpr) {.as_node.engine = engine, .argc = argc};
+  *result = (MuonSwitchExpr) {.argc = argc};
   return result;
 }
 
-MuonSwitchExpr *switch_expr_activate(struct MuonSwitchExpr *expr) {
-  MuonEngine *engine = unlock_engine(&expr->as_node);
-
+MuonSwitchExpr *switch_expr_activate(
+    MuonEngine *engine, struct MuonSwitchExpr *expr) {
   for (size_t i = 0; i < expr->argc; i++) {
     assert(expr->argv[i] != NULL);
     assert(expr->argv[i]->as_node.engine == engine);
@@ -312,13 +302,12 @@ struct MuonSequenceExpr *sequence_expr_allocate(
   struct MuonSequenceExpr *result;
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonSequenceExpr) {.as_node.engine = engine, .argc = argc};
+  *result = (MuonSequenceExpr) {.argc = argc};
   return result;
 }
 
-MuonSequenceExpr *sequence_expr_activate(struct MuonSequenceExpr *expr) {
-  MuonEngine *engine = unlock_engine(&expr->as_node);
-
+MuonSequenceExpr *sequence_expr_activate(
+    MuonEngine *engine, struct MuonSequenceExpr *expr) {
   for (size_t i = 0; i < expr->argc; i++) {
     assert(expr->argv[i] != NULL);
     assert(expr->argv[i]->as_node.engine == engine);
@@ -404,7 +393,7 @@ MuonRecordSign *muon_record_sign(
     return NULL;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = argv[i];
-  return record_sign_activate(result);
+  return record_sign_activate(engine, result);
 }
 
 struct MuonRecordSign *record_sign_allocate(MuonEngine *engine, size_t argc) {
@@ -416,13 +405,13 @@ struct MuonRecordSign *record_sign_allocate(MuonEngine *engine, size_t argc) {
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
   *result = (MuonRecordSign) {
-    .as_node = {.engine = engine, .tag = MUON_RECORD_SIGN_NODE}, .argc = argc
+    .as_node.tag = MUON_RECORD_SIGN_NODE, .argc = argc
   };
   return result;
 }
 
-MuonRecordSign *record_sign_activate(struct MuonRecordSign *sign) {
-  MuonEngine *engine = unlock_engine(&sign->as_node);
+MuonRecordSign *record_sign_activate(
+    MuonEngine *engine, struct MuonRecordSign *sign) {
   for (size_t i = 0; i < sign->argc; i++)
     assert(sign->argv[i] != NULL && sign->argv[i]->as_node.engine == engine);
   return assign_node(engine, &sign->as_node), sign;
@@ -453,7 +442,7 @@ MuonSchemeSign *muon_scheme_sign(
   result->matter = matter;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = argv[i];
-  return scheme_sign_activate(result);
+  return scheme_sign_activate(engine, result);
 }
 
 struct MuonSchemeSign *scheme_sign_allocate(MuonEngine *engine, size_t argc) {
@@ -465,13 +454,13 @@ struct MuonSchemeSign *scheme_sign_allocate(MuonEngine *engine, size_t argc) {
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
   *result = (MuonSchemeSign) {
-    .as_node = {.engine = engine, .tag = MUON_SCHEME_SIGN_NODE}, .argc = argc
+    .as_node.tag = MUON_SCHEME_SIGN_NODE, .argc = argc
   };
   return result;
 }
 
-MuonSchemeSign *scheme_sign_activate(struct MuonSchemeSign *sign) {
-  MuonEngine *engine = unlock_engine(&sign->as_node);
+MuonSchemeSign *scheme_sign_activate(
+    MuonEngine *engine, struct MuonSchemeSign *sign) {
   assert(sign->matter != NULL && sign->matter->as_node.engine == engine);
   for (size_t i = 0; i < sign->argc; i++)
     assert(sign->argv[i] != NULL && sign->argv[i]->as_node.engine == engine);
@@ -538,7 +527,7 @@ MuonDatatypeStmt *muon_datatype_stmt(
     return NULL;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = argv[i];
-  return datatype_stmt_activate(result, name);
+  return datatype_stmt_activate(engine, result, name);
 }
 
 MuonDefineStmt *muon_define_stmt(
@@ -564,14 +553,12 @@ struct MuonDatatypeStmt *datatype_stmt_allocate(
   struct MuonDatatypeStmt *result;
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonDatatypeStmt) {.as_node.engine = engine, .argc = argc};
+  *result = (MuonDatatypeStmt) {.argc = argc};
   return result;
 }
 
 MuonDatatypeStmt *datatype_stmt_activate(
-    struct MuonDatatypeStmt *stmt, MuonName *name) {
-  MuonEngine *engine = unlock_engine(&stmt->as_node);
-
+    MuonEngine *engine, struct MuonDatatypeStmt *stmt, MuonName *name) {
   assert(name->engine == engine);
 
   for (size_t i = 0; i < stmt->argc; i++) {
@@ -612,7 +599,7 @@ MuonRecordView *muon_record_view(
     return NULL;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = argv[i];
-  return record_view_activate(result);
+  return record_view_activate(engine, result);
 }
 
 MuonVariableView *muon_variable_view(
@@ -637,13 +624,12 @@ struct MuonRecordView *record_view_allocate(MuonEngine *engine, size_t argc) {
   struct MuonRecordView *result;
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonRecordView) {.as_node.engine = engine, .argc = argc};
+  *result = (MuonRecordView) {.argc = argc};
   return result;
 }
 
-MuonRecordView *record_view_activate(struct MuonRecordView *view) {
-  MuonEngine *engine = unlock_engine(&view->as_node);
-
+MuonRecordView *record_view_activate(
+    MuonEngine *engine, struct MuonRecordView *view) {
   for (size_t i = 0; i < view->argc; i++) {
     assert(view->argv[i] != NULL);
     assert(view->argv[i]->as_node.engine == engine);
@@ -685,12 +671,11 @@ struct MuonScript *script_allocate(MuonEngine *engine, size_t argc) {
   struct MuonScript *result;
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonScript) {.as_node.engine = engine, .argc = argc};
+  *result = (MuonScript) {.argc = argc};
   return result;
 }
 
 MuonScript *script_activate(MuonEngine *engine, struct MuonScript *script) {
-  assert(engine == script->as_node.engine);
   for (size_t i = 0; i < script->argc; i++) {
     assert(script->argv[i] != NULL);
     assert(script->argv[i]->as_node.engine == engine);

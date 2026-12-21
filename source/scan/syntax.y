@@ -219,7 +219,7 @@ record_expr: '(' record_expr_argv[argv] ')' { // {{{2
     YYNOMEM;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = node_detach($argv);
-  $$ = record_expr_activate(result);
+  $$ = record_expr_activate(scan->engine, result);
 
 } | '(' ')' {
   $$ = muon_record_expr(scan->engine, 0, NULL);
@@ -249,7 +249,7 @@ switch_expr: "switch" _ '(' switch_expr_argv[argv] ')' { // {{{2
     YYNOMEM;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = node_detach($argv);
-  $$ = switch_expr_activate(result);
+  $$ = switch_expr_activate(scan->engine, result);
 }
 
 switch_expr_argv: switch_case {
@@ -272,7 +272,7 @@ vector_expr: '[' vector_expr_argv[argv] ']' { // {{{2
     YYNOMEM;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = node_detach($argv);
-  $$ = vector_expr_activate(result);
+  $$ = vector_expr_activate(scan->engine, result);
 
 } | '[' ']' {
   $$ = muon_vector_expr(scan->engine, 0, NULL);
@@ -324,7 +324,7 @@ record_sign: '(' record_sign_argv[argv] ')' {
     YYNOMEM;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = node_detach($argv);
-  $$ = record_sign_activate(result);
+  $$ = record_sign_activate(scan->engine, result);
 
 } | '(' ')' {
   $$ = muon_record_sign(scan->engine, 0, NULL);
@@ -367,7 +367,7 @@ datatype_stmt: "datatype" _ name '=' datatype_stmt_argv[argv] '\n' {
     YYNOMEM;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = node_detach($argv);
-  $$ = datatype_stmt_activate(result, $name);
+  $$ = datatype_stmt_activate(scan->engine, result, $name);
 }
 
 datatype_stmt_argv: datatype_option {
@@ -402,7 +402,7 @@ record_view: '(' record_view_argv[argv] ')' {
     YYNOMEM;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = node_detach($argv);
-  $$ = record_view_activate(result);
+  $$ = record_view_activate(scan->engine, result);
 
 } | '(' ')' {
   $$ = muon_record_view(scan->engine, 0, NULL);
