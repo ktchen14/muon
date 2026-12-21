@@ -8,7 +8,6 @@
 #include <inttypes.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <string.h>
 
 /// @internal Allocate a node of size @a size in the @a engine
 [[gnu::malloc, gnu::nonnull]]
@@ -205,24 +204,12 @@ MuonVectorExpr *muon_vector_expr(
     MuonEngine *engine, size_t argc, MuonExpr *const argv[]) {
   assert(argc == 0 || argv != NULL);
 
-  for (size_t i = 0; i < argc; i++) {
-    assert(argv[i] != NULL);
-    assert(argv[i]->as_node.engine == engine);
-  }
-
-  size_t size;
-  if (rare((size = struct_size(MuonVectorExpr, argv, argc)) == 0))
-    return errno = ENOMEM, NULL;
-
   struct MuonVectorExpr *result;
-  if ((result = node_allocate(engine, size)) == NULL)
+  if ((result = vector_expr_allocate(engine, argc)) == NULL)
     return NULL;
-  *result = (MuonVectorExpr) {.as_expr.tag = MUON_VECTOR_EXPR, .argc = argc};
-
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = argv[i];
-
-  return assign_node(engine, &result->as_node), result;
+  return vector_expr_activate(engine, result);
 }
 
 struct MuonVectorExpr *vector_expr_allocate(MuonEngine *engine, size_t argc) {
@@ -233,7 +220,9 @@ struct MuonVectorExpr *vector_expr_allocate(MuonEngine *engine, size_t argc) {
   struct MuonVectorExpr *result;
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonVectorExpr) {.argc = argc};
+  *result = (MuonVectorExpr) {
+    .as_node.tag = MUON_VECTOR_EXPR_NODE, .argc = argc
+  };
   return result;
 }
 
@@ -243,9 +232,6 @@ MuonVectorExpr *vector_expr_activate(
     assert(expr->argv[i] != NULL);
     assert(expr->argv[i]->as_node.engine == engine);
   }
-
-  MuonVectorExpr source = {.as_expr.tag = MUON_VECTOR_EXPR, .argc = expr->argc};
-  memcpy(expr, &source, offsetof(MuonVectorExpr, argv));
   return assign_node(engine, &expr->as_node), expr;
 }
 
@@ -280,7 +266,9 @@ struct MuonSwitchExpr *switch_expr_allocate(MuonEngine *engine, size_t argc) {
   struct MuonSwitchExpr *result;
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonSwitchExpr) {.argc = argc};
+  *result = (MuonSwitchExpr) {
+    .as_node.tag = MUON_SWITCH_EXPR_NODE, .argc = argc
+  };
   return result;
 }
 
@@ -290,9 +278,6 @@ MuonSwitchExpr *switch_expr_activate(
     assert(expr->argv[i] != NULL);
     assert(expr->argv[i]->as_node.engine == engine);
   }
-
-  MuonSwitchExpr source = {.as_expr.tag = MUON_SWITCH_EXPR, .argc = expr->argc};
-  memcpy(expr, &source, offsetof(MuonSwitchExpr, argv));
   return assign_node(engine, &expr->as_node), expr;
 }
 
@@ -305,7 +290,9 @@ struct MuonSequenceExpr *sequence_expr_allocate(
   struct MuonSequenceExpr *result;
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonSequenceExpr) {.argc = argc};
+  *result = (MuonSequenceExpr) {
+    .as_node.tag = MUON_SEQUENCE_EXPR_NODE, .argc = argc
+  };
   return result;
 }
 
@@ -315,11 +302,6 @@ MuonSequenceExpr *sequence_expr_activate(
     assert(expr->argv[i] != NULL);
     assert(expr->argv[i]->as_node.engine == engine);
   }
-
-  MuonSequenceExpr source = {
-    .as_expr.tag = MUON_SEQUENCE_EXPR, .argc = expr->argc
-  };
-  memcpy(expr, &source, offsetof(MuonSequenceExpr, argv));
   return assign_node(engine, &expr->as_node), expr;
 }
 
@@ -415,8 +397,10 @@ struct MuonRecordSign *record_sign_allocate(MuonEngine *engine, size_t argc) {
 
 MuonRecordSign *record_sign_activate(
     MuonEngine *engine, struct MuonRecordSign *sign) {
-  for (size_t i = 0; i < sign->argc; i++)
-    assert(sign->argv[i] != NULL && sign->argv[i]->as_node.engine == engine);
+  for (size_t i = 0; i < sign->argc; i++) {
+    assert(sign->argv[i] != NULL);
+    assert(sign->argv[i]->as_node.engine == engine);
+  }
   return assign_node(engine, &sign->as_node), sign;
 }
 
@@ -442,10 +426,9 @@ MuonSchemeSign *muon_scheme_sign(
   struct MuonSchemeSign *result;
   if ((result = scheme_sign_allocate(engine, argc)) == NULL)
     return NULL;
-  result->matter = matter;
   for (size_t i = 0; i < argc; i++)
     result->argv[i] = argv[i];
-  return scheme_sign_activate(engine, result);
+  return scheme_sign_activate(engine, result, matter);
 }
 
 struct MuonSchemeSign *scheme_sign_allocate(MuonEngine *engine, size_t argc) {
@@ -463,10 +446,14 @@ struct MuonSchemeSign *scheme_sign_allocate(MuonEngine *engine, size_t argc) {
 }
 
 MuonSchemeSign *scheme_sign_activate(
-    MuonEngine *engine, struct MuonSchemeSign *sign) {
-  assert(sign->matter != NULL && sign->matter->as_node.engine == engine);
-  for (size_t i = 0; i < sign->argc; i++)
-    assert(sign->argv[i] != NULL && sign->argv[i]->as_node.engine == engine);
+    MuonEngine *engine, struct MuonSchemeSign *sign, MuonSign *matter) {
+  assert(matter->as_node.engine == engine);
+  for (size_t i = 0; i < sign->argc; i++) {
+    assert(sign->argv[i] != NULL);
+    assert(sign->argv[i]->as_node.engine == engine);
+  }
+
+  sign->matter = matter;
   return assign_node(engine, &sign->as_node), sign;
 }
 
@@ -556,23 +543,21 @@ struct MuonDatatypeStmt *datatype_stmt_allocate(
   struct MuonDatatypeStmt *result;
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonDatatypeStmt) {.argc = argc};
+  *result = (MuonDatatypeStmt) {
+    .as_node.tag = MUON_DATATYPE_STMT_NODE, .argc = argc
+  };
   return result;
 }
 
 MuonDatatypeStmt *datatype_stmt_activate(
     MuonEngine *engine, struct MuonDatatypeStmt *stmt, MuonName *name) {
   assert(name->engine == engine);
-
   for (size_t i = 0; i < stmt->argc; i++) {
     assert(stmt->argv[i] != NULL);
     assert(stmt->argv[i]->as_node.engine == engine);
   }
 
-  MuonDatatypeStmt source = {
-    .as_stmt.tag = MUON_DATATYPE_STMT, .name = name, .argc = stmt->argc
-  };
-  memcpy(stmt, &source, offsetof(MuonDatatypeStmt, argv));
+  stmt->name = name;
   return assign_node(engine, &stmt->as_node), stmt;
 }
 
@@ -627,7 +612,9 @@ struct MuonRecordView *record_view_allocate(MuonEngine *engine, size_t argc) {
   struct MuonRecordView *result;
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonRecordView) {.argc = argc};
+  *result = (MuonRecordView) {
+    .as_node.tag = MUON_RECORD_VIEW_NODE, .argc = argc
+  };
   return result;
 }
 
@@ -645,12 +632,7 @@ MuonRecordView *record_view_activate(
       return NULL;
   }
 
-  MuonRecordView source = {
-    .as_view.tag = MUON_RECORD_VIEW,
-    .argc = view->argc,
-    .announce_length = announce_length
-  };
-  memcpy(view, &source, offsetof(MuonRecordView, argv));
+  view->announce_length = announce_length;
   return assign_node(engine, &view->as_node), view;
 }
 
@@ -674,7 +656,7 @@ struct MuonScript *script_allocate(MuonEngine *engine, size_t argc) {
   struct MuonScript *result;
   if ((result = node_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonScript) {.argc = argc};
+  *result = (MuonScript) {.as_node.tag = MUON_SCRIPT_NODE, .argc = argc};
   return result;
 }
 
@@ -683,9 +665,6 @@ MuonScript *script_activate(MuonEngine *engine, struct MuonScript *script) {
     assert(script->argv[i] != NULL);
     assert(script->argv[i]->as_node.engine == engine);
   }
-
-  MuonScript source = {.as_node.tag = MUON_SCRIPT, .argc = script->argc};
-  memcpy(script, &source, offsetof(MuonScript, argv));
   return assign_node(engine, &script->as_node), script;
 }
 

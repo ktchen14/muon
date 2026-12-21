@@ -278,7 +278,7 @@ struct MuonSchemeSign *scheme_sign_allocate(MuonEngine *engine, size_t argc)
   MUON_HINT_SUFFIX(nonnull);
 
 MuonSchemeSign *scheme_sign_activate(
-    MuonEngine *engine, struct MuonSchemeSign *sign)
+    MuonEngine *engine, struct MuonSchemeSign *sign, MuonSign *matter)
   MUON_HINT_SUFFIX(nonnull);
 
 struct MuonDatatypeStmt *datatype_stmt_allocate(MuonEngine *engine, size_t argc)
