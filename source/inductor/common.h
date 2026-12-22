@@ -46,8 +46,13 @@ typedef struct {
 
   MuonNode *reason; // optional
 
-  /// The type that source ⇒ target goes through, if it's a path (optional)
-  MuonType *center;
+  union {
+    /// The type that source ⇒ target goes through, if it's a path (optional)
+    MuonType *center;
+
+    /// When the source is a meet type or the target is a join type, the index
+    size_t i;
+  };
 } Rule;
 
 /// The i-th bound of an implicit type at a charge: the vertex at the other end

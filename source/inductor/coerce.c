@@ -300,7 +300,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (join_type->argc == 1) {
       if (rule_just_insert(inductor, source, target, k) == NULL)
         return -1;
-
       return coerce(inductor, source, join_type->argv[0]);
     }
 
@@ -316,7 +315,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (meet_type->argc == 1) {
       if (rule_just_insert(inductor, source, target, k) == NULL)
         return -1;
-
       return coerce(inductor, meet_type->argv[0], target);
     }
 
