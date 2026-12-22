@@ -122,34 +122,39 @@ Constraints are represented as **rules** (edges) in a directed graph (`source/in
 
 **Rule** (`Rule`):
 - `source ⇒ target` means `source <: target`; `vertex[0]` is the source and `vertex[1]` the target
-- `tag`: `NORMAL_RULE` or `INDIRECT_RULE` (implied by a path through `center`, kept for transitive closure)
+- `tag`: `NORMAL_RULE` or `ADJUST_RULE` (relates a type to its adjustment to a lower rank, or a copied implicit type to a bound)
+- `center`: the type that the rule goes through, if it's a path (optional)
 - `reason`: the node that caused it (optional)
 
 **Rule table** (`Inductor.rule`, a `HashVector(Rule)` keyed by `rule_hash(source, target)`):
-- `rule_search(inductor, source, target)` returns the offset at which to insert the rule, or -1 if it's already there
-- `rule_insert(inductor, source, target, offset)` inserts at that offset; it's the only way a rule is added, and rules are never removed
+- `rule_search(inductor, source, target, &offset)` returns the rule, or `NULL` if it isn't there, and stores the offset at which to insert it
+- `rule_insert(inductor, source, target, offset)` inserts the rule at that offset, and a dart for each end that's an implicit type
+- `rule_just_insert(inductor, source, target, offset)` inserts only the rule, so neither end becomes a bound of the other
+- An offset may be stale once anything else is inserted. Rules are never removed
 
-**Bound table** (`Inductor.bound`, a `HashVector(Bound)` keyed by `bound_hash(type, charge, i)`): for each implicit type at each charge, its rules in insertion order. When `rule_insert` adds `source ⇒ target`, an implicit target gets the source as its next bound at charge 0, and an implicit source gets the target as its next bound at charge 1. Iterate them by index:
+**Dart table** (`Inductor.dart`, a `HashVector(Dart)` keyed by `dart_hash(type, charge, i)`): for each implicit type (the dart's `origin`) at each charge, its bounds in insertion order. When `rule_insert` adds `source ⇒ target`, an implicit target gets the source as its next bound at charge 0 (a lower bound), and an implicit source gets the target as its next bound at charge 1 (an upper bound). Iterate them by index:
 
 ```c
 for (size_t i = 0; i < vertex_length(type, charge); i++) {
-  MuonType *vertex = bound_at(inductor, type, charge, i);
+  MuonType *vertex = dart_vertex_at(inductor, type, charge, i);
 ```
 
-`vertex_length` is re-read on each pass, so a bound added during the loop is visited. Lookup is by `(type, charge, i)`, not by slot, so inserting during the loop is safe.
+`vertex_length` is re-read on each pass, so a dart added during the loop is visited. Lookup is by `(type, charge, i)`, not by slot, so inserting during the loop is safe.
 
 ### Constraint Generation (`coerce` in `coerce.c`)
 
 `coerce(inductor, source, target)` defers a `source <: target` constraint onto a stack; `coerce_type` drains it through `coerce_step`:
-- **Implicit ⇒ explicit**: propagate to each source of the implicit type
-- **Explicit ⇒ implicit**: propagate to each target of the implicit type
-- **Implicit ⇒ implicit**: full transitive closure of both sides
+- **Implicit ⇒ explicit**: adjust the target, then relate each lower bound of the source to it
+- **Explicit ⇒ implicit**: adjust the source, then relate it to each upper bound of the target
+- **Implicit ⇒ implicit**: relate each lower bound of the source to the target, and the source to each upper bound of the target
 - **Join source** / **meet target**: constrain each member
 - **Skolem**: use its `meet` as a source, its `join` as a target
 - **Instance target**: instantiate a scheme source, then constrain it to the matter
 - **Core ⇒ Core**: match cores, recurse into members with variance
 
-**Rank invariant**: each type adjacent to an implicit type T is either an implicit type itself or has rank ≤ T. An explicit type is moved to the implicit type's rank with `adjust` (`adjust.c`) before it's related to it. `INDIRECT_RULE` edges maintain the transitive closure for implicit-to-implicit paths.
+**Transitive closure**: the bounds of an implicit type include every type that's reachable from it, implicit types included. `reduce` depends on this. When a bound of one end is related to the other end, usually just the edge is inserted, as the closure already covers the rest. `coerce_step` explains when it has to call `coerce` instead.
+
+**Rank invariant**: each bound of an implicit type T is either an implicit type itself or has rank ≤ T. An explicit type is moved to the implicit type's rank with `adjust` (`adjust.c`) before it becomes a bound of it. If this changes the type, then the original rule is also recorded with `rule_just_insert`, with the adjustment as its `center`.
 
 ### Schemes (`scheme.c`)
 
@@ -168,11 +173,13 @@ The key invariant question (currently unsolved): when constraining `X <: u` duri
 
 ### Coalescing (`reduce.c`)
 
-Each implicit type gets **two semisolutions** (one per charge), stored in `inductor->semisolution[type_id * 2 + charge]`.
+See `solution.md` for the design. It isn't all implemented: the solution picked is always the lower semisolution, and no rules between solutions are recorded.
 
-`reduce_implicit_type` walks the implicit type's bounds at a given charge (with `bound_at`) and keeps those that pass `is_bound_rule`: not an implicit type of a higher rank, not a scheme type at charge 1, and not an `INDIRECT_RULE` (the tag is read from the rule, found with `rule_search`, only after the cheaper checks pass). It simplifies them (deduplicates, removes redundant types via `assess`) and produces a join. `implicit_solution` combines the two charge-specific solutions.
+`reduce_type` performs a depth-first traversal, solving each type once (`Inductor.solution`, by type id) and reconstructing every type that isn't an implicit type from the solutions of the types in it.
 
-`reduce_type` performs a depth-first traversal, computing semisolutions for implicit types and reconstructing concrete types with resolved children.
+An implicit type is entered at charge 0 to walk its lower bounds, and then continues into itself at charge 1 to walk its upper bounds. The walk continues into each explicit bound, but into an implicit bound only if its rank is **strictly lower**. So a cycle of implicit types isn't followed, and reaching a type that's still being walked means that it's recursive, which is rejected.
+
+After both, `reduce_implicit_type` computes a **semisolution** at each charge: a join of the solutions of its lower bounds, or a meet of the solutions of its upper bounds. An implicit bound that isn't solved yet is left out. `is_bound_rule` excludes some other bounds, and `simplify` deduplicates the rest and removes redundant types via `assess`. `implicit_solution` picks one of the two as the solution. Semisolutions aren't stored.
 
 ### Subsumption for ∀ Expressions
 

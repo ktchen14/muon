@@ -47,15 +47,10 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     // An explicit type must adjust to an explicit type
     assert(!is_implicit_type(result));
 
-    // If target has to be adjusted, then source ⇒ target is the path
-    // source ⇒ result ⇒ target. Only the result is a bound of source.
     if (result != target) {
-      // The adjustment can insert rules, so k may be stale. None of them is
-      // source ⇒ target, as each is between two explicit types or has a new
-      // implicit type at one end. So just find where to insert it.
       Hash hash = rule_hash(source, target);
       for (k = 0; hash_at(inductor->rule, hash, k) != NULL; k++)
-        ;
+        ; // recalculate k
 
       Rule *rule;
       if ((rule = rule_just_insert(inductor, source, target, k)) == NULL)
@@ -76,16 +71,19 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (a == target || rule_search(inductor, a, target, &k) != NULL)
         continue;
 
-      if (!is_implicit_type(a)
-          || target->rank > a->rank || a->rank > source->rank) {
-        if (coerce(inductor, a, target) == -1)
-          return -1;
-        continue;
-      }
+      if (!is_implicit_type(a))
+        goto coerce_a;
 
-      // TODO: Should this insert bounds? Yes: this is just the edge, but it's
-      // part of the closure, which reduce reads its bounds from.
+      if (target->rank > a->rank || a->rank > source->rank)
+        goto coerce_a;
+
       if (rule_insert(inductor, a, target, k) == NULL)
+        return -1;
+
+      continue;
+
+    coerce_a:
+      if (coerce(inductor, a, target) == -1)
         return -1;
     }
 
@@ -104,15 +102,10 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     // An explicit type must adjust to an explicit type
     assert(!is_implicit_type(result));
 
-    // If source has to be adjusted, then source ⇒ target is the path
-    // source ⇒ result ⇒ target. Only the result is a bound of target.
     if (result != source) {
-      // The adjustment can insert rules, so k may be stale. None of them is
-      // source ⇒ target, as each is between two explicit types or has a new
-      // implicit type at one end. So just find where to insert it.
       Hash hash = rule_hash(source, target);
       for (k = 0; hash_at(inductor->rule, hash, k) != NULL; k++)
-        ;
+        ; // recalculate k
 
       Rule *rule;
       if ((rule = rule_just_insert(inductor, source, target, k)) == NULL)
@@ -124,8 +117,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         return 0;
     }
 
-    // TODO: Should this insert bounds? Yes: the implicit end needs this bound,
-    // both to propagate to its other bounds and for reduce to read.
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
@@ -135,16 +126,19 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (b == source || rule_search(inductor, source, b, &k) != NULL)
         continue;
 
-      if (!is_implicit_type(b)
-          || source->rank > b->rank || b->rank > target->rank) {
-        if (coerce(inductor, source, b) == -1)
-          return -1;
-        continue;
-      }
+      if (!is_implicit_type(b))
+        goto coerce_b;
 
-      // TODO: Should this insert bounds? Yes: this is just the edge, but it's
-      // part of the closure, which reduce reads its bounds from.
+      if (source->rank > b->rank || b->rank > target->rank)
+        goto coerce_b;
+
       if (rule_insert(inductor, source, b, k) == NULL)
+        return -1;
+
+      continue;
+
+    coerce_b:
+      if (coerce(inductor, source, b) == -1)
         return -1;
     }
 
@@ -159,39 +153,83 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (rule_search(inductor, source, target, &k) != NULL)
       return 0;
 
-    // TODO: Should this insert bounds? Yes: each end is a bound of the other in
-    // the closure, which reduce reads its bounds from.
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
-    // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target. Each such a is paired
-    // with each b | ∃(target ⇒ b) through source ⇒ b below.
+    // Relate source, and each a | ∃(a ⇒ source), to target, and to each
+    // b | ∃(target ⇒ b). As this visits each pair, usually just the edge is
+    // enough. Otherwise, we have to call coerce().
+
+    // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
       MuonType *a = dart_vertex_at(inductor, implicit_source, 0, i);
       if (a == target || rule_search(inductor, a, target, &k) != NULL)
         continue;
 
-      if (a->rank > source->rank || target->rank > source->rank
-          || (!is_implicit_type(a) && a->rank > target->rank)) {
-        if (coerce(inductor, a, target) == -1)
+      // Likewise, if a is an implicit type, then each lower bound of a is one of
+      // source too, but may be adjusted there if a's rank > source. If a is an
+      // explicit type, then it can be a bound of target only if its rank ≤ target.
+      size_t rank = is_implicit_type(a) ? source->rank : target->rank;
+      if (a->rank <= rank) {
+        if (rule_insert(inductor, a, target, k) == NULL)
           return -1;
         continue;
       }
 
-      // TODO: Should this insert bounds? Yes: this is just the edge, but it's
-      // part of the closure, which reduce reads its bounds from.
-      if (rule_insert(inductor, a, target, k) == NULL)
+      if (coerce(inductor, a, target) == -1)
         return -1;
     }
 
-    // ∀(b) | ∃(target ⇒ b), coerce source to b. This pairs each
-    // a | ∃(a ⇒ source) with b.
+    // ∀(b) | ∃(target ⇒ b), assure that source ⇒ b
     for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
       MuonType *b = dart_vertex_at(inductor, implicit_target, 1, j);
-      if (b == source || rule_search(inductor, source, b, NULL) != NULL)
+      if (b == source || rule_search(inductor, source, b, &k) != NULL)
         continue;
+
+      // If b is an implicit type, then each upper bound of b is one of target
+      // too, so it's visited here. But if b's rank > target, then target may
+      // have the adjustment of that bound instead. If b is an explicit type,
+      // then it can be a bound of source only if its rank ≤ source.
+      size_t rank = is_implicit_type(b) ? target->rank : source->rank;
+      if (b->rank <= rank) {
+        if (rule_insert(inductor, source, b, k) == NULL)
+          return -1;
+        continue;
+      }
+
       if (coerce(inductor, source, b) == -1)
         return -1;
+    }
+
+    // ∀(a, b) | ∃(a ⇒ source) and ∃(target ⇒ b), assure that a ⇒ b
+    for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
+      MuonType *a = dart_vertex_at(inductor, implicit_source, 0, i);
+
+      // We called coerce() on a ⇒ target above, which relates a to each b
+      if (is_implicit_type(a) && a->rank > source->rank)
+        continue;
+
+      for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
+        MuonType *b = dart_vertex_at(inductor, implicit_target, 1, j);
+        if (a == b || rule_search(inductor, a, b, &k) != NULL)
+          continue;
+
+        // We called coerce() on source ⇒ b above, which relates each a to b
+        if (is_implicit_type(b) && b->rank > target->rank)
+          continue;
+
+        // An explicit type can be a bound of an implicit type only if its rank ≤
+        // the implicit type. If both are explicit types, then neither is a bound.
+        if ((is_implicit_type(a) && (is_implicit_type(b) || b->rank <= a->rank))
+            || (is_implicit_type(b) && a->rank <= b->rank)) {
+          if (rule_insert(inductor, a, b, k) == NULL)
+            return -1;
+          continue;
+        }
+
+        if (coerce(inductor, a, b) == -1)
+          return -1;
+      }
     }
 
     return 0;
