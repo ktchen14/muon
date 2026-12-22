@@ -78,7 +78,7 @@ static Attitude solution_next(const Inductor *inductor, Attitude origin) {
 
   size_t length = vertex_length(implicit_type, origin.charge);
   for (size_t i; (i = type_cursor(origin)->i++) < length;) {
-    MuonType *vertex = bound_at(inductor, implicit_type, origin.charge, i);
+    MuonType *vertex = dart_vertex_at(inductor, implicit_type, origin.charge, i);
     if (!is_bound_rule(implicit_type, origin.charge, vertex))
       continue;
 
@@ -234,7 +234,7 @@ static MuonType *reduce_implicit_type(Inductor *inductor, Attitude attitude) {
   vector_length(inductor->vector) = 0;
 
   for (size_t i = 0; i < vertex_length(implicit_type, attitude.charge); i++) {
-    MuonType *vertex = bound_at(inductor, implicit_type, attitude.charge, i);
+    MuonType *vertex = dart_vertex_at(inductor, implicit_type, attitude.charge, i);
     if (!is_bound_rule(implicit_type, attitude.charge, vertex))
       continue;
 

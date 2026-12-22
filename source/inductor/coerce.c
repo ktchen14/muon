@@ -72,7 +72,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
     // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
-      MuonType *a = bound_at(inductor, implicit_source, 0, i);
+      MuonType *a = dart_vertex_at(inductor, implicit_source, 0, i);
       if (a == target || rule_search(inductor, a, target, &k) != NULL)
         continue;
 
@@ -131,7 +131,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
     // ∀(b) | ∃(target ⇒ b), assure that source ⇒ b
     for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
-      MuonType *b = bound_at(inductor, implicit_target, 1, j);
+      MuonType *b = dart_vertex_at(inductor, implicit_target, 1, j);
       if (b == source || rule_search(inductor, source, b, &k) != NULL)
         continue;
 
@@ -167,7 +167,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target. Each such a is paired
     // with each b | ∃(target ⇒ b) through source ⇒ b below.
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
-      MuonType *a = bound_at(inductor, implicit_source, 0, i);
+      MuonType *a = dart_vertex_at(inductor, implicit_source, 0, i);
       if (a == target || rule_search(inductor, a, target, &k) != NULL)
         continue;
 
@@ -187,7 +187,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     // ∀(b) | ∃(target ⇒ b), coerce source to b. This pairs each
     // a | ∃(a ⇒ source) with b.
     for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
-      MuonType *b = bound_at(inductor, implicit_target, 1, j);
+      MuonType *b = dart_vertex_at(inductor, implicit_target, 1, j);
       if (b == source || rule_search(inductor, source, b, NULL) != NULL)
         continue;
       if (coerce(inductor, source, b) == -1)

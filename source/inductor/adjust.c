@@ -290,7 +290,7 @@ MuonType *adjust(
     type_attach(&adjuster.complete, item, result);
 
     for (size_t i = 0; i < vertex_length(type, item.charge); i++) {
-      MuonType *vertex = bound_at(inductor, type, item.charge, i);
+      MuonType *vertex = dart_vertex_at(inductor, type, item.charge, i);
 
       Attitude next = {vertex, item.charge};
       if (!is_implicit_type(next.type)) {

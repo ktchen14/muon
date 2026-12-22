@@ -18,8 +18,8 @@ MuonInductor *muon_induce_initialize(
   if ((rule = hash_allocate(Rule, 1024)) == NULL)
     return NULL;
 
-  HashVector(Bound) bound;
-  if ((bound = hash_allocate(Bound, 1024)) == NULL)
+  HashVector(Dart) dart;
+  if ((dart = hash_allocate(Dart, 1024)) == NULL)
     return NULL;
 
   HashVector(Adjustment) adjustment;
@@ -31,7 +31,7 @@ MuonInductor *muon_induce_initialize(
     .detect = detector->result,
     .module = module,
     .rule = rule,
-    .bound = bound,
+    .dart = dart,
     .adjustment = adjustment,
   };
 

@@ -55,11 +55,11 @@ typedef struct {
 /// bound.
 typedef struct {
   Hash hash;
-  MuonImplicitType *type;
+  MuonImplicitType *origin;
   _Bool charge;
   size_t i;
   MuonType *vertex;
-} Bound;
+} Dart;
 
 struct Inductor {
   MuonEngine *engine;
@@ -77,7 +77,7 @@ struct Inductor {
 
   /// Each bound of each implicit type so far, by the implicit type, charge, and
   /// i
-  HashVector(Bound) bound;
+  HashVector(Dart) dart;
 
   /// Each adjustment made so far, by the attitude it was adjusted from (its
   /// root) and the rank it was adjusted to
@@ -142,33 +142,33 @@ struct Inductor {
   return hash_continue(hash_object(source), target) | ~((Hash) -1 >> 1);
 }
 
-/// Return the hash code of the @a i th bound of the implicit @a type at the
+/// Return the hash code of the @a i th dart of the implicit @a type at the
 /// @a charge
-[[gnu::const]] static inline Hash bound_hash(
+[[gnu::const]] static inline Hash dart_hash(
     MuonImplicitType *type, _Bool charge, size_t i) {
   Attitude attitude = {&type->as_type, charge};
   return attitude_hash(attitude) + i | ~((Hash) -1 >> 1);
 }
 
-/// Return the vertex of the @a i th bound of the implicit @a type at the
+/// Return the vertex of the @a i th dart of the implicit @a type at the
 /// @a charge in the @a inductor
-[[gnu::nonnull]] static inline MuonType *bound_at(const Inductor *inductor,
+[[gnu::nonnull]] static inline MuonType *dart_vertex_at(const Inductor *inductor,
     MuonImplicitType *type, _Bool charge, size_t i) {
   assert(i < vertex_length(type, charge));
-  Hash hash = bound_hash(type, charge, i);
+  Hash hash = dart_hash(type, charge, i);
 
-  const Bound *bound;
+  const Dart *dart;
   size_t j = 0;
-  while ((bound = hash_at(inductor->bound, hash, j++)) != NULL) {
-    if (bound->hash != hash)
+  while ((dart = hash_at(inductor->dart, hash, j++)) != NULL) {
+    if (dart->hash != hash)
       continue;
-    if (bound->type != type)
+    if (dart->origin != type)
       continue;
-    if (bound->charge != charge)
+    if (dart->charge != charge)
       continue;
-    if (bound->i != i)
+    if (dart->i != i)
       continue;
-    return bound->vertex;
+    return dart->vertex;
   }
   unreachable();
 }
@@ -230,22 +230,22 @@ static inline Rule *rule_insert(Inductor *inductor,
   if ((implicit_type = muon_type_cast(source, implicit_type)) != NULL) {
     ImplicitTypeHeader *header = implicit_type_header(implicit_type);
 
-    Bound bound = {
-      .hash = bound_hash(implicit_type, 1, header->target_length),
-      .type = implicit_type,
+    Dart dart = {
+      .hash = dart_hash(implicit_type, 1, header->target_length),
+      .origin = implicit_type,
       .charge = 1,
       .i = header->target_length,
       .vertex = target,
     };
 
     size_t i = 0;
-    while (hash_at(inductor->bound, bound.hash, i) != NULL)
+    while (hash_at(inductor->dart, dart.hash, i) != NULL)
       i++;
 
-    HashVector(Bound) vector;
-    if ((vector = hash_insert(inductor->bound, &bound, i)) == NULL)
+    HashVector(Dart) vector;
+    if ((vector = hash_insert(inductor->dart, &dart, i)) == NULL)
       return NULL;
-    inductor->bound = vector;
+    inductor->dart = vector;
 
     header->target_length++;
   }
@@ -255,22 +255,22 @@ static inline Rule *rule_insert(Inductor *inductor,
   if ((implicit_type = muon_type_cast(target, implicit_type)) != NULL) {
     ImplicitTypeHeader *header = implicit_type_header(implicit_type);
 
-    Bound bound = {
-      .hash = bound_hash(implicit_type, 0, header->source_length),
-      .type = implicit_type,
+    Dart dart = {
+      .hash = dart_hash(implicit_type, 0, header->source_length),
+      .origin = implicit_type,
       .charge = 0,
       .i = header->source_length,
       .vertex = source,
     };
 
     size_t i = 0;
-    while (hash_at(inductor->bound, bound.hash, i) != NULL)
+    while (hash_at(inductor->dart, dart.hash, i) != NULL)
       i++;
 
-    HashVector(Bound) vector;
-    if ((vector = hash_insert(inductor->bound, &bound, i)) == NULL)
+    HashVector(Dart) vector;
+    if ((vector = hash_insert(inductor->dart, &dart, i)) == NULL)
       return NULL;
-    inductor->bound = vector;
+    inductor->dart = vector;
 
     header->source_length++;
   }
