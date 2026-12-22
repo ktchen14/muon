@@ -18,12 +18,12 @@ typedef struct {
 typedef uintptr_t AttitudeCode;
 
 [[gnu::const]] static inline AttitudeCode attitude_encode(Attitude attitude) {
-  assert(((AttitudeCode) attitude.type & 1) == 0);
+  assert(((AttitudeCode) attitude.type & 1U) == 0);
   return (AttitudeCode) attitude.type | attitude.charge;
 }
 
 [[gnu::const]] static inline Attitude attitude_decode(AttitudeCode attitude) {
-  return (Attitude) {(MuonType *) (attitude & ~(uintptr_t) 1), attitude & 1};
+  return (Attitude) {(MuonType *) (attitude & ~(uintptr_t) 1), attitude & 1U};
 }
 
 /// Return whether attitude @a a is equivalent to attitude @a b
