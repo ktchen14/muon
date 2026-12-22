@@ -126,16 +126,11 @@ struct Inductor {
   /// is
   struct SchemeEntrance *entrance;
 
-  /// The length of solution, and half that of semisolution: the number of
-  /// types that can be solved
+  /// The length of solution: the number of types that can be solved
   size_t type_length;
 
   /// Each type's solution by its id, or NULL if it isn't solved yet
   MuonType **solution;
-
-  /// Each implicit type's solution at each charge, by its id * 2 + charge, or
-  /// NULL if it isn't solved at that charge yet
-  MuonType **semisolution;
 
   /// Scratch space to collect the bounds of an implicit type
   Vector(MuonType *) vector;
