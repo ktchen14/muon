@@ -148,7 +148,7 @@ static MuonType *scheme_open(
     Attitude next = type_at(attitude, type_cursor(attitude)->i++);
     next.charge = 0;
 
-    if (!attitude_isnull(next)) {
+    if (!attitude_none(next)) {
       assert(next.type->rise <= rise);
       if (open_result(next.type, rise) != NULL)
         continue;
@@ -251,15 +251,15 @@ static MuonType *scheme_open(
 
     attitude = type_return(next = attitude);
     type_attach(&series, next, result);
-  } while (!attitude_isnull(attitude));
+  } while (!attitude_none(attitude));
 
   return open_result(&scheme->as_type, 0);
 
 except:
-  while (!attitude_isnull(attitude = type_return(attitude)))
+  while (!attitude_none(attitude = type_return(attitude)))
     ;
 
-  while (!attitude_isnull(series_pop(&series, NULL)))
+  while (!attitude_none(series_pop(&series, NULL)))
     ;
   return NULL;
 }
@@ -269,6 +269,6 @@ static void scheme_close(MuonSchemeType *scheme) {
   Attitude series = {&scheme->as_type, 0};
   assert(type_series(series)->result != NULL);
 
-  while (!attitude_isnull(series_pop(&series, NULL)))
+  while (!attitude_none(series_pop(&series, NULL)))
     ;
 }

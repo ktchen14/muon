@@ -103,7 +103,7 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
     if (attitude.type->tag != MUON_INSTANCE_TYPE) {
       Attitude next = type_at(attitude, type_cursor(attitude)->i++);
 
-      if (!attitude_isnull(next)) {
+      if (!attitude_none(next)) {
         if (adjust_result(next, adjuster->rank) != NULL)
           continue;
 
@@ -256,12 +256,12 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
     Attitude next;
     attitude = type_return(next = attitude);
     type_attach(series, next, result);
-  } while (!attitude_isnull(attitude));
+  } while (!attitude_none(attitude));
 
   return adjust_result(root, adjuster->rank);
 
 except:
-  while (!attitude_isnull(attitude = type_return(attitude)))
+  while (!attitude_none(attitude = type_return(attitude)))
     ;
   return NULL;
 }
@@ -278,7 +278,7 @@ MuonType *adjust(
 
   MuonType *result;
   Attitude item;
-  while (!attitude_isnull(item = series_pop(&adjuster.implicit, &result))) {
+  while (!attitude_none(item = series_pop(&adjuster.implicit, &result))) {
     assert(is_implicit_type(result));
 
     MuonImplicitType *type = muon_type_cast(item.type, type);
@@ -331,7 +331,7 @@ MuonType *adjust(
   }
 
   // Record each adjustment into the inductor
-  while (!attitude_isnull(item = series_pop(&adjuster.complete, &result))) {
+  while (!attitude_none(item = series_pop(&adjuster.complete, &result))) {
     Adjustment next = {
       .hash = adjustment_hash(item, rank),
       .root = item,
@@ -349,17 +349,17 @@ MuonType *adjust(
     inductor->adjustment = adjustment;
   }
 
-  while (!attitude_isnull(series_pop(&adjuster.found, NULL)))
+  while (!attitude_none(series_pop(&adjuster.found, NULL)))
     ;
 
   return root_result;
 
 except:
-  while (!attitude_isnull(series_pop(&adjuster.complete, NULL)))
+  while (!attitude_none(series_pop(&adjuster.complete, NULL)))
     ;
-  while (!attitude_isnull(series_pop(&adjuster.implicit, NULL)))
+  while (!attitude_none(series_pop(&adjuster.implicit, NULL)))
     ;
-  while (!attitude_isnull(series_pop(&adjuster.found, NULL)))
+  while (!attitude_none(series_pop(&adjuster.found, NULL)))
     ;
   return NULL;
 }

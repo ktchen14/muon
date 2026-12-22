@@ -321,7 +321,7 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
   Attitude cursor = {type, 0};
   do {
     Attitude next;
-    if (!attitude_isnull(next = solution_next(inductor, cursor))) {
+    if (!attitude_none(next = solution_next(inductor, cursor))) {
       if (type_solution(inductor, next.type) != NULL)
         continue;
 
@@ -335,7 +335,7 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
       }
 
       struct TypeCursor *next_cursor = type_cursor(next);
-      if (!attitude_isnull(attitude_decode(next_cursor->anterior)))
+      if (!attitude_none(attitude_decode(next_cursor->anterior)))
         continue;
       if (next_cursor->i != 0)
         continue;
@@ -476,7 +476,7 @@ MuonType *reduce_type(Inductor *inductor, MuonType *type) {
       continue;
 
     cursor = type_continue(cursor, next);
-  } while (!attitude_isnull(cursor));
+  } while (!attitude_none(cursor));
 
   return type_solution(inductor, type);
 }

@@ -36,8 +36,8 @@ typedef uintptr_t AttitudeCode;
   return hash_continue(hash_object(attitude.type), attitude.charge);
 }
 
-/// Return whether the @a attitude is null
-[[gnu::const]] static inline _Bool attitude_isnull(Attitude attitude) {
+/// Return whether the @a attitude is none
+[[gnu::const]] static inline _Bool attitude_none(Attitude attitude) {
   return attitude_eq(attitude, (Attitude) {});
 }
 
@@ -120,7 +120,7 @@ static inline struct TypeSeries *type_series(Attitude attitude) {
 static inline Attitude type_continue(Attitude origin, Attitude next) {
   struct TypeCursor *cursor = type_cursor(next);
   Attitude attitude = attitude_decode(cursor->anterior);
-  assert(attitude_isnull(attitude) && cursor->i == 0);
+  assert(attitude_none(attitude) && cursor->i == 0);
   return cursor->anterior = attitude_encode(origin), next;
 }
 
@@ -150,7 +150,7 @@ static inline void type_attach(
  */
 static inline Attitude series_pop(Attitude *series, MuonType **result) {
   Attitude attitude = *series;
-  if (attitude_isnull(attitude))
+  if (attitude_none(attitude))
     return attitude;
 
   struct TypeSeries *next = type_series(attitude);
