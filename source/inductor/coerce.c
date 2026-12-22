@@ -72,17 +72,17 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         continue;
 
       if (!is_implicit_type(a))
-        goto coerce_a;
+        goto coerce_a_target;
 
       if (target->rank > a->rank || a->rank > source->rank)
-        goto coerce_a;
+        goto coerce_a_target;
 
       if (rule_insert(inductor, a, target, k) == NULL)
         return -1;
 
       continue;
 
-    coerce_a:
+    coerce_a_target:
       if (coerce(inductor, a, target) == -1)
         return -1;
     }
@@ -127,17 +127,17 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         continue;
 
       if (!is_implicit_type(b))
-        goto coerce_b;
+        goto coerce_source_b;
 
       if (source->rank > b->rank || b->rank > target->rank)
-        goto coerce_b;
+        goto coerce_source_b;
 
       if (rule_insert(inductor, source, b, k) == NULL)
         return -1;
 
       continue;
 
-    coerce_b:
+    coerce_source_b:
       if (coerce(inductor, source, b) == -1)
         return -1;
     }
@@ -211,22 +211,31 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
       for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
         MuonType *b = dart_vertex_at(inductor, implicit_target, 1, j);
-        if (a == b || rule_search(inductor, a, b, &k) != NULL)
-          continue;
 
         // We called coerce() on source ⇒ b above, which relates each a to b
         if (is_implicit_type(b) && b->rank > target->rank)
           continue;
 
-        // An explicit type can be a bound of an implicit type only if its rank ≤
-        // the implicit type. If both are explicit types, then neither is a bound.
-        if ((is_implicit_type(a) && (is_implicit_type(b) || b->rank <= a->rank))
-            || (is_implicit_type(b) && a->rank <= b->rank)) {
-          if (rule_insert(inductor, a, b, k) == NULL)
-            return -1;
+        if (a == b || rule_search(inductor, a, b, &k) != NULL)
           continue;
-        }
 
+        // If both are explicit types, then neither is a bound
+        if (!is_implicit_type(a) && !is_implicit_type(b))
+          goto coerce_a_b;
+
+        // An explicit type has to be adjusted if its rank > the implicit type
+        if (!is_implicit_type(a) && a->rank > b->rank)
+          goto coerce_a_b;
+
+        if (!is_implicit_type(b) && b->rank > a->rank)
+          goto coerce_a_b;
+
+        // Just draw the edge
+        if (rule_insert(inductor, a, b, k) == NULL)
+          return -1;
+        continue;
+
+      coerce_a_b:
         if (coerce(inductor, a, b) == -1)
           return -1;
       }

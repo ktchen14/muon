@@ -9,25 +9,25 @@ Checks:
 - "readability-*"
 - "-readability-braces-around-statements"
 - "-readability-enum-initial-value"
+- "-readability-function-cognitive-complexity"
 - "-readability-implicit-bool-conversion"
+- "-readability-inconsistent-ifelse-braces"
 - "-readability-isolate-declaration"
 - "-readability-math-missing-parentheses"
-- "-readability-named-parameter"
 - "-readability-suspicious-call-argument"
-# Actually wanted but need to configure/ignore
-- "-readability-magic-numbers"
-- "-readability-function-cognitive-complexity"
-# - "-*"
 
 CheckOptions:
   bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true
   readability-identifier-length.IgnoredLoopCounterNames: "^(i|j|k)$"
   readability-identifier-length.IgnoredParameterNames: "^(a|b|i)$"
   readability-identifier-length.IgnoredVariableNames: "^(_a|_b|a|b|i|id|j|k|ra|rb|t)$"
+  # TODO: remove 1000
+  readability-magic-numbers.IgnoredIntegerValues: "1;2;3;4;5;1000"
+  readability-magic-numbers.IgnorePowersOf2IntegerValues: true
   readability-redundant-parentheses.AllowedDecls: |-
     _debug$;struct_size.*;hash_*;vector_*
 
   # TODO: double check this
   readability-trailing-comma.MultiLineCommaPolicy: Ignore
 
-ExcludeHeaderFilterRegex: llvm-c
+ExcludeHeaderFilterRegex: "llvm-c|muon/engine/object\\.h$"

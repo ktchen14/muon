@@ -17,7 +17,7 @@ static inline MuonEngine *unlock_engine(struct MuonCore *core) {
 }
 
 static inline Hash core_hash(MuonCoreTag tag, Hash hash) {
-  tag |= CORE_PREFIX << 5;
+  tag |= (Hash) {CORE_PREFIX} << 5;
   return hash >> 8 | (Hash) tag << sizeof(Hash) * CHAR_BIT - 8;
 }
 

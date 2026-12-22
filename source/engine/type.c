@@ -22,7 +22,7 @@ static inline MuonEngine *unlock_engine(struct MuonType *type) {
 
 /// @internal Return the hash of a type with the @a tag and @a hash
 static inline Hash type_hash(MuonTypeTag tag, Hash hash) {
-  tag |= TYPE_PREFIX << 5;
+  tag |= (Hash) {TYPE_PREFIX} << 5;
   return hash >> 8 | (Hash) tag << sizeof(Hash) * CHAR_BIT - 8;
 }
 

@@ -11,9 +11,10 @@
   HashVector(StatorItem) vector = as_engine(engine)->stator;
 
   const StatorItem *next;
-  for (; (next = hash_at(vector, hash, *offset)); (*offset)++)
+  for (; (next = hash_at(vector, hash, *offset)); (*offset)++) {
     if (next->hash == hash)
       return next->object;
+  }
   return NULL;
 }
 

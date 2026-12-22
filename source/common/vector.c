@@ -35,8 +35,8 @@ void *(vector_resize)(void *vector, size_t member, size_t volume) { //-
   if (vector_size_overflow(member, &size))
     return errno = ENOMEM, NULL;
 
-  VectorHeader *header = vector_header(vector);
-  if ((header = realloc(header, size)) == NULL)
+  VectorHeader *header;
+  if ((header = realloc(vector_header(vector), size)) == NULL)
     return NULL;
   header->volume = volume;
   header->length = minimum(header->length, header->volume);
