@@ -50,12 +50,14 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     // If target has to be adjusted, then source ⇒ target is the path
     // source ⇒ result ⇒ target. Only the result is a bound of source.
     if (result != target) {
-      // The adjustment inserted rules, so k is stale. None of them is
+      // The adjustment can insert rules, so k may be stale. None of them is
       // source ⇒ target, as each is between two explicit types or has a new
-      // implicit type at one end.
-      Rule *rule = rule_search(inductor, source, target, &k);
-      assert(rule == NULL);
+      // implicit type at one end. So just find where to insert it.
+      Hash hash = rule_hash(source, target);
+      for (k = 0; hash_at(inductor->rule, hash, k) != NULL; k++)
+        ;
 
+      Rule *rule;
       if ((rule = rule_just_insert(inductor, source, target, k)) == NULL)
         return -1;
       rule->center = result;
@@ -65,8 +67,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         return 0;
     }
 
-    // TODO: Should this insert bounds? Yes: the implicit end needs this bound,
-    // both to propagate to its other bounds and for reduce to read.
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
@@ -107,12 +107,14 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     // If source has to be adjusted, then source ⇒ target is the path
     // source ⇒ result ⇒ target. Only the result is a bound of target.
     if (result != source) {
-      // The adjustment inserted rules, so k is stale. None of them is
+      // The adjustment can insert rules, so k may be stale. None of them is
       // source ⇒ target, as each is between two explicit types or has a new
-      // implicit type at one end.
-      Rule *rule = rule_search(inductor, source, target, &k);
-      assert(rule == NULL);
+      // implicit type at one end. So just find where to insert it.
+      Hash hash = rule_hash(source, target);
+      for (k = 0; hash_at(inductor->rule, hash, k) != NULL; k++)
+        ;
 
+      Rule *rule;
       if ((rule = rule_just_insert(inductor, source, target, k)) == NULL)
         return -1;
       rule->center = result;
