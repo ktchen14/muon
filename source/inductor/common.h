@@ -139,7 +139,7 @@ struct Inductor {
 /// Return the hash code of a rule with the @a source and @a target
 [[gnu::const]] static inline Hash rule_hash(
     MuonType *source, MuonType *target) {
-  return hash_continue(hash_object(source), target) | ~((Hash) -1 >> 1U);
+  return hash_continue(hash_object(source), target) | ~((Hash) -1 >> 1);
 }
 
 /// Return the hash code of the @a i th bound of the implicit @a type at the
@@ -147,7 +147,7 @@ struct Inductor {
 [[gnu::const]] static inline Hash bound_hash(
     MuonImplicitType *type, _Bool charge, size_t i) {
   Attitude attitude = {&type->as_type, charge};
-  return attitude_hash(attitude) + i | ~((Hash) -1 >> 1U);
+  return attitude_hash(attitude) + i | ~((Hash) -1 >> 1);
 }
 
 /// Return the vertex of the @a i th bound of the implicit @a type at the

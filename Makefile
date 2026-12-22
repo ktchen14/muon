@@ -10,7 +10,7 @@ LINT_SOURCE_FILTER = ^(?!.*/scan/(syntax|re2c)\.c$$)
 
 .PHONY: lint
 lint:
-	run-clang-tidy -p build -hide-progress -quiet -source-filter '$(LINT_SOURCE_FILTER)'
+	run-clang-tidy -p build -use-color -hide-progress -quiet -source-filter '$(LINT_SOURCE_FILTER)'
 
 %:
 	$(MAKE) -C build $@

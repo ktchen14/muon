@@ -9,7 +9,7 @@
 #include <string.h>
 
 static inline Hash name_hash(Hash hash) {
-  return hash >> 3U | (Hash) NAME_PREFIX << sizeof(Hash) * CHAR_BIT - 3;
+  return hash >> 3 | (Hash) NAME_PREFIX << sizeof(Hash) * CHAR_BIT - 3;
 }
 
 MuonName *muon_name(
