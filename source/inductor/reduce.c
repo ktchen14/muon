@@ -63,7 +63,7 @@ static MuonType *implicit_solution(
 
 /// Return whether the @a vertex, a bound of the implicit @a type at the
 /// @a charge, is a type that its semisolution there is made from
-[[gnu::nonnull, gnu::pure]] static _Bool is_bound_rule(const Inductor *inductor,
+[[gnu::nonnull, gnu::pure]] static _Bool is_bound_rule(
     MuonImplicitType *type, _Bool charge, MuonType *vertex) {
   // A type of a higher rank can mention a type that's out of scope here, so
   // it's never descended into. Each bound that reaches this type through it
@@ -73,17 +73,6 @@ static MuonType *implicit_solution(
 
   // An edge to a scheme type generalizes its matter
   if (charge && vertex->tag == MUON_SCHEME_TYPE)
-    return 0;
-
-  // At charge 0 the vertex is the rule's source; at charge 1 it's the target
-  MuonType *source = charge ? &type->as_type : vertex;
-  MuonType *target = charge ? vertex : &type->as_type;
-
-  const Rule *rule = rule_search(inductor, source, target, NULL);
-  assert(rule != NULL);
-
-  // It's implied by a path through its center, so the bound comes from there
-  if (rule->tag == INDIRECT_RULE || rule->tag == PROJECTED_RULE)
     return 0;
 
   return 1;
@@ -99,7 +88,7 @@ static Attitude solution_next(const Inductor *inductor, Attitude origin) {
   size_t length = vertex_length(implicit_type, origin.charge);
   for (size_t i; (i = type_cursor(origin)->i++) < length;) {
     MuonType *vertex = bound_at(inductor, implicit_type, origin.charge, i);
-    if (is_bound_rule(inductor, implicit_type, origin.charge, vertex))
+    if (is_bound_rule(implicit_type, origin.charge, vertex))
       return (Attitude) {vertex, origin.charge};
   }
 
@@ -250,7 +239,7 @@ static MuonType *reduce_implicit_type(Inductor *inductor, Attitude attitude) {
 
   for (size_t i = 0; i < vertex_length(implicit_type, attitude.charge); i++) {
     MuonType *vertex = bound_at(inductor, implicit_type, attitude.charge, i);
-    if (!is_bound_rule(inductor, implicit_type, attitude.charge, vertex))
+    if (!is_bound_rule(implicit_type, attitude.charge, vertex))
       continue;
 
     Attitude next = {vertex, attitude.charge};

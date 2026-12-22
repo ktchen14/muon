@@ -17,15 +17,9 @@ typedef struct Inductor Inductor;
 
 typedef enum {
   NORMAL_RULE,
-  INDIRECT_RULE,
 
   /// Relates a type to its adjustment to a lower rank
   ADJUST_RULE,
-
-  /// Implied by a path through its center, like an INDIRECT_RULE, but with an
-  /// end whose rank is too high for the rank invariant to allow the rule. The
-  /// coercion it stands for is carried out by rules elsewhere.
-  PROJECTED_RULE,
 } RuleTag;
 
 typedef struct {
@@ -52,11 +46,13 @@ typedef struct {
 
   MuonNode *reason; // optional
 
-  MuonType *center; // INDIRECT_RULE or PROJECTED_RULE
+  /// The type that source ⇒ target goes through, if it's a path (optional)
+  MuonType *center;
 } Rule;
 
 /// The i-th bound of an implicit type at a charge: the vertex at the other end
-/// of a rule that has the implicit type at one end
+/// of a rule that has the implicit type at one end. Not every such rule has a
+/// bound.
 typedef struct {
   Hash hash;
   MuonImplicitType *type;
@@ -205,7 +201,7 @@ struct Inductor {
 
 /// Insert the rule @a source ⇒ @a target into the @a inductor at the
 /// @a offset from its hash code that rule_search() stored when it didn't find
-/// it
+/// it. This doesn't make either end a bound of the other; see bound_insert().
 static inline Rule *rule_insert(Inductor *inductor,
     MuonType *source, MuonType *target, size_t offset) {
   Rule rule = {
@@ -220,77 +216,35 @@ static inline Rule *rule_insert(Inductor *inductor,
     return NULL;
   inductor->rule = vector;
 
-  MuonImplicitType *implicit_type;
-
-  // If the source is an implicit type, then the target is a bound of it at
-  // charge 1
-  if ((implicit_type = muon_type_cast(source, implicit_type)) != NULL) {
-    ImplicitTypeHeader *header = implicit_type_header(implicit_type);
-
-    Bound bound = {
-      .hash = bound_hash(implicit_type, 1, header->target_length),
-      .type = implicit_type,
-      .charge = 1,
-      .i = header->target_length,
-      .vertex = target,
-    };
-
-    size_t i = 0;
-    while (hash_at(inductor->bound, bound.hash, i) != NULL)
-      i++;
-
-    HashVector(Bound) vector;
-    if ((vector = hash_insert(inductor->bound, &bound, i)) == NULL)
-      return NULL;
-    inductor->bound = vector;
-
-    header->target_length++;
-  }
-
-  // If the target is an implicit type, then the source is a bound of it at
-  // charge 0
-  if ((implicit_type = muon_type_cast(target, implicit_type)) != NULL) {
-    ImplicitTypeHeader *header = implicit_type_header(implicit_type);
-
-    Bound bound = {
-      .hash = bound_hash(implicit_type, 0, header->source_length),
-      .type = implicit_type,
-      .charge = 0,
-      .i = header->source_length,
-      .vertex = source,
-    };
-
-    size_t i = 0;
-    while (hash_at(inductor->bound, bound.hash, i) != NULL)
-      i++;
-
-    HashVector(Bound) vector;
-    if ((vector = hash_insert(inductor->bound, &bound, i)) == NULL)
-      return NULL;
-    inductor->bound = vector;
-
-    header->source_length++;
-  }
-
   // A rehash can move the rule, so find it again
   return rule_search(inductor, source, target, NULL);
 }
 
-/// Insert the rule @a source ⇒ @a target, with the @a tag and @a center, into
-/// the @a inductor unless a rule @a source ⇒ @a target is already there. Return
-/// 1 if it's inserted, 0 if it was there, or -1 on error.
-static inline int rule_assure(Inductor *inductor, MuonType *source,
-    MuonType *target, RuleTag tag, MuonType *center) {
-  size_t k;
-  if (rule_search(inductor, source, target, &k) != NULL)
-    return 0;
+/// Insert the @a vertex into the @a inductor as the next bound of the implicit
+/// @a type at the @a charge. Return 0, or -1 on error.
+static inline int bound_insert(Inductor *inductor,
+    MuonImplicitType *type, _Bool charge, MuonType *vertex) {
+  size_t *length = &implicit_type_header(type)->vertex_length[charge];
 
-  Rule *rule;
-  if ((rule = rule_insert(inductor, source, target, k)) == NULL)
+  Bound bound = {
+    .hash = bound_hash(type, charge, *length),
+    .type = type,
+    .charge = charge,
+    .i = *length,
+    .vertex = vertex,
+  };
+
+  size_t i = 0;
+  while (hash_at(inductor->bound, bound.hash, i) != NULL)
+    i++;
+
+  HashVector(Bound) vector;
+  if ((vector = hash_insert(inductor->bound, &bound, i)) == NULL)
     return -1;
-  rule->tag = tag;
-  rule->center = center;
-  return 1;
+  inductor->bound = vector;
+
+  ++*length;
+  return 0;
 }
 
 #endif /* MUON_INDUCTOR_COMMON_I */

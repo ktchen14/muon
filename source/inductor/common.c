@@ -119,12 +119,10 @@ void (inductor_debug)( //-
 
     debug("  Type%zu -> Type%zu [", source_type->id, target_type->id);
 
-    if (rule.tag == INDIRECT_RULE)
-      debug("color=gray,");
     if (rule.tag == ADJUST_RULE)
       debug("color=blue,");
-    if (rule.tag == PROJECTED_RULE)
-      debug("color=maroon,");
+    if (rule.center != NULL)
+      debug("color=gray,");
 
     debug("];\n");
   }

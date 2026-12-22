@@ -59,6 +59,18 @@ static MuonType *adjustment_edge(
   if ((rule = rule_insert(inductor, source, target, offset)) == NULL)
     return NULL;
   rule->tag = ADJUST_RULE;
+
+  MuonImplicitType *implicit_type;
+  if ((implicit_type = muon_type_cast(source, implicit_type)) != NULL) {
+    if (bound_insert(inductor, implicit_type, 1, target) == -1)
+      return NULL;
+  }
+
+  if ((implicit_type = muon_type_cast(target, implicit_type)) != NULL) {
+    if (bound_insert(inductor, implicit_type, 0, source) == -1)
+      return NULL;
+  }
+
   return result;
 }
 
@@ -289,25 +301,6 @@ MuonType *adjust(
     for (size_t i = 0; i < vertex_length(type, item.charge); i++) {
       MuonType *vertex = bound_at(inductor, type, item.charge, i);
 
-      MuonType *source = item.charge ? item.type : vertex;
-      MuonType *target = item.charge ? vertex : item.type;
-
-      // If the vertex is a projected bound of the type, then the rule between
-      // the vertex and the result is the path through the type
-      const Rule *rule = rule_search(inductor, source, target, NULL);
-      assert(rule != NULL);
-
-      // The rule between the vertex and the result, as for the type
-      MuonType *next_source = item.charge ? result : vertex;
-      MuonType *next_target = item.charge ? vertex : result;
-
-      if (rule->tag == PROJECTED_RULE) {
-        if (rule_assure(inductor, next_source, next_target, PROJECTED_RULE, item.type)
-            == -1)
-          goto except;
-        continue;
-      }
-
       Attitude next = {vertex, item.charge};
       if (!is_implicit_type(next.type)) {
         if ((next.type = adjust_step(&adjuster, next)) == NULL)
@@ -321,11 +314,19 @@ MuonType *adjust(
         goto except;
 
       // If the vertex is adjusted, then the rule between the vertex and the
-      // result is the path through its adjustment
+      // result is the path through its adjustment. It isn't a bound.
       if (next.type != vertex) {
-        if (rule_assure(inductor, next_source, next_target, PROJECTED_RULE, next.type)
-            == -1)
+        MuonType *source = item.charge ? result : vertex;
+        MuonType *target = item.charge ? vertex : result;
+
+        size_t offset;
+        if (rule_search(inductor, source, target, &offset) != NULL)
+          continue;
+
+        Rule *rule;
+        if ((rule = rule_insert(inductor, source, target, offset)) == NULL)
           goto except;
+        rule->center = next.type;
       }
     }
   }
