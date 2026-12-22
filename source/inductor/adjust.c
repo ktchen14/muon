@@ -56,21 +56,10 @@ static MuonType *adjustment_edge(
   if (rule_search(inductor, source, target, &offset) != NULL)
     return result;
   Rule *rule;
+  // TODO: Should this insert bounds?
   if ((rule = rule_insert(inductor, source, target, offset)) == NULL)
     return NULL;
   rule->tag = ADJUST_RULE;
-
-  MuonImplicitType *implicit_type;
-  if ((implicit_type = muon_type_cast(source, implicit_type)) != NULL) {
-    if (bound_insert(inductor, implicit_type, 1, target) == -1)
-      return NULL;
-  }
-
-  if ((implicit_type = muon_type_cast(target, implicit_type)) != NULL) {
-    if (bound_insert(inductor, implicit_type, 0, source) == -1)
-      return NULL;
-  }
-
   return result;
 }
 
@@ -324,7 +313,9 @@ MuonType *adjust(
           continue;
 
         Rule *rule;
-        if ((rule = rule_insert(inductor, source, target, offset)) == NULL)
+        // TODO: Should this insert bounds?
+        if ((rule = rule_just_insert(inductor, source, target, offset))
+            == NULL)
           goto except;
         rule->center = next.type;
       }

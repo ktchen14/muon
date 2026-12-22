@@ -86,6 +86,7 @@ SchemeEntrance *scheme_entrance(
   // isn't iterated as a constraint
   size_t offset;
   rule_search(inductor, matter, &scheme->as_type, &offset);
+  // TODO: Should this insert bounds?
   if (rule_insert(inductor, matter, &scheme->as_type, offset) == NULL)
     return NULL;
 

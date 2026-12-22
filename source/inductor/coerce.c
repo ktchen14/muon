@@ -54,25 +54,17 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       rule_search(inductor, source, target, &k);
 
       Rule *rule;
-      if ((rule = rule_insert(inductor, source, target, k)) == NULL)
+      // TODO: Should this insert bounds?
+      if ((rule = rule_just_insert(inductor, source, target, k)) == NULL)
         return -1;
       rule->center = next_source != source ? next_source : next_target;
 
       return coerce(inductor, next_source, next_target);
     }
 
+    // TODO: Should this insert bounds?
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
-
-    if (implicit_source != NULL) {
-      if (bound_insert(inductor, implicit_source, 1, target) == -1)
-        return -1;
-    }
-
-    if (implicit_target != NULL) {
-      if (bound_insert(inductor, implicit_target, 0, source) == -1)
-        return -1;
-    }
 
     // ∀(a) | ∃(a ⇒ source), coerce a to target
     if (implicit_source != NULL) {
@@ -118,6 +110,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (join_type->argc == 0)
       return 0;
 
+    // TODO: Should this insert bounds?
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
@@ -135,6 +128,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (meet_type->argc == 0)
       return 0;
 
+    // TODO: Should this insert bounds?
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
@@ -149,6 +143,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if ((join_type = muon_type_cast(target, join_type)) != NULL) {
     // Lossless: source <: Join(τ) when source <: τ
     if (join_type->argc == 1) {
+      // TODO: Should this insert bounds?
       if (rule_insert(inductor, source, target, k) == NULL)
         return -1;
 
@@ -165,6 +160,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if ((meet_type = muon_type_cast(source, meet_type)) != NULL) {
     // Lossless: Meet(τ) <: target when τ <: target
     if (meet_type->argc == 1) {
+      // TODO: Should this insert bounds?
       if (rule_insert(inductor, source, target, k) == NULL)
         return -1;
 
@@ -190,6 +186,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   MuonInstanceType *instance_type;
   if ((instance_type = muon_type_cast(target, instance_type)) != NULL) {
     // TODO: is this right?
+    // TODO: Should this insert bounds?
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
@@ -233,6 +230,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   MuonCoreType *core_target = muon_type_cast(target, core_target);
   assert(core_target != NULL);
 
+  // TODO: Should this insert bounds?
   if (rule_insert(inductor, source, target, k) == NULL)
     return -1;
 
