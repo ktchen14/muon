@@ -263,7 +263,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (join_type->argc == 0)
       return 0;
 
-    if ((rule_insert(inductor, source, target, k)) == NULL)
+    if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
     for (size_t i = 0; i < join_type->argc; i++) {
@@ -280,7 +280,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (meet_type->argc == 0)
       return 0;
 
-    if ((rule_insert(inductor, source, target, k)) == NULL)
+    if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
     for (size_t i = 0; i < meet_type->argc; i++) {
@@ -294,7 +294,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if ((join_type = muon_type_cast(target, join_type)) != NULL) {
     // Lossless: source <: Join(τ) when source <: τ
     if (join_type->argc == 1) {
-      if ((rule_insert(inductor, source, target, k)) == NULL)
+      if (rule_insert(inductor, source, target, k) == NULL)
         return -1;
 
       return coerce(inductor, source, join_type->argv[0]);
@@ -310,7 +310,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if ((meet_type = muon_type_cast(source, meet_type)) != NULL) {
     // Lossless: Meet(τ) <: target when τ <: target
     if (meet_type->argc == 1) {
-      if ((rule_insert(inductor, source, target, k)) == NULL)
+      if (rule_insert(inductor, source, target, k) == NULL)
         return -1;
 
       return coerce(inductor, meet_type->argv[0], target);
@@ -335,7 +335,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   MuonInstanceType *instance_type;
   if ((instance_type = muon_type_cast(target, instance_type)) != NULL) {
     // TODO: is this right?
-    if ((rule_insert(inductor, source, target, k)) == NULL)
+    if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
     MuonSchemeType *scheme_type;
@@ -378,7 +378,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   MuonCoreType *core_target = muon_type_cast(target, core_target);
   assert(core_target != NULL);
 
-  if ((rule_insert(inductor, source, target, k)) == NULL)
+  if (rule_insert(inductor, source, target, k) == NULL)
     return -1;
 
   if (core_source->core != core_target->core) {
