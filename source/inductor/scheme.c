@@ -250,7 +250,7 @@ static MuonType *scheme_open(
     }
 
     attitude = type_return(next = attitude);
-    series_push(&series, next, result);
+    type_attach(&series, next, result);
   } while (!attitude_isnull(attitude));
 
   return open_result(&scheme->as_type, 0);

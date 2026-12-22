@@ -52,9 +52,7 @@ typedef struct {
     /// @internal Used to assemble a type list
     struct TypeSeries {
       AttitudeCode next;
-      union {
-        MuonType *result;
-      };
+      MuonType *result;
     } series[2];
   };
 
@@ -118,8 +116,23 @@ static inline struct TypeSeries *type_series(Attitude attitude) {
   return &type_header(attitude.type)->series[attitude.charge];
 }
 
-/// Push the @a attitude, with its @a result, onto the front of the @a series
-static inline void series_push(
+/// Continue into the @a attitude
+static inline Attitude type_continue(Attitude origin, Attitude next) {
+  struct TypeCursor *cursor = type_cursor(next);
+  Attitude attitude = attitude_decode(cursor->anterior);
+  assert(attitude_isnull(attitude) && cursor->i == 0);
+  return cursor->anterior = attitude_encode(origin), next;
+}
+
+/// Return from the @a attitude
+static inline Attitude type_return(Attitude origin) {
+  struct TypeCursor *cursor = type_cursor(origin);
+  origin = attitude_decode(cursor->anterior);
+  return *cursor = (struct TypeCursor) {}, origin;
+}
+
+/// Attach the @a attitude, with the @a result, to the @a series
+static inline void type_attach(
     Attitude *series, Attitude attitude, MuonType *result) {
   *type_series(attitude) = (struct TypeSeries) {
     .next = attitude_encode(*series), .result = result
@@ -148,20 +161,6 @@ static inline Attitude series_pop(Attitude *series, MuonType **result) {
   return attitude;
 }
 
-/// Continue into the @a attitude
-static inline Attitude type_continue(Attitude origin, Attitude next) {
-  struct TypeCursor *cursor = type_cursor(next);
-  Attitude attitude = attitude_decode(cursor->anterior);
-  assert(attitude_isnull(attitude) && cursor->i == 0);
-  return cursor->anterior = attitude_encode(origin), next;
-}
-
-/// Return from the @a attitude
-static inline Attitude type_return(Attitude origin) {
-  struct TypeCursor *cursor = type_cursor(origin);
-  origin = attitude_decode(cursor->anterior);
-  return *cursor = (struct TypeCursor) {}, origin;
-}
 
 /// Return whether the @a type is an implicit type
 [[gnu::nonnull, gnu::pure]]

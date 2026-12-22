@@ -93,7 +93,7 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
     if (!adjustment_eq(*item, root, adjuster->rank))
       continue;
 
-    series_push(&adjuster->found, root, item->result);
+    type_attach(&adjuster->found, root, item->result);
     return item->result;
   }
 
@@ -115,7 +115,7 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
           if (!adjustment_eq(*item, next, adjuster->rank))
             continue;
 
-          series_push(&adjuster->found, next, item->result);
+          type_attach(&adjuster->found, next, item->result);
           goto found;
         }
 
@@ -255,7 +255,7 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
   next:
     Attitude next;
     attitude = type_return(next = attitude);
-    series_push(series, next, result);
+    type_attach(series, next, result);
   } while (!attitude_isnull(attitude));
 
   return adjust_result(root, adjuster->rank);
@@ -284,7 +284,7 @@ MuonType *adjust(
     MuonImplicitType *type = muon_type_cast(item.type, type);
     assert(type != NULL);
 
-    series_push(&adjuster.complete, item, result);
+    type_attach(&adjuster.complete, item, result);
 
     for (size_t i = 0; i < vertex_length(type, item.charge); i++) {
       MuonType *vertex = bound_at(inductor, type, item.charge, i);
