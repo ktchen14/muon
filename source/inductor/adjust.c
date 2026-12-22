@@ -56,7 +56,9 @@ static MuonType *adjustment_edge(
   if (rule_search(inductor, source, target, &offset) != NULL)
     return result;
   Rule *rule;
-  // TODO: Should this insert bounds?
+  // TODO: Should this insert bounds? Yes: if an end is an implicit type, then
+  // the adjustment has to be in the closure like the type it's copied from. If
+  // both are explicit types, there's no bound to insert.
   if ((rule = rule_insert(inductor, source, target, offset)) == NULL)
     return NULL;
   rule->tag = ADJUST_RULE;
@@ -313,7 +315,9 @@ MuonType *adjust(
           continue;
 
         Rule *rule;
-        // TODO: Should this insert bounds?
+        // TODO: Should this insert bounds? No: the vertex's rank is too high
+        // for it to be a bound of the result. Its adjustment is the bound
+        // instead.
         if ((rule = rule_just_insert(inductor, source, target, offset))
             == NULL)
           goto except;

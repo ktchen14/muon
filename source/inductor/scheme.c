@@ -86,7 +86,9 @@ SchemeEntrance *scheme_entrance(
   // isn't iterated as a constraint
   size_t offset;
   rule_search(inductor, matter, &scheme->as_type, &offset);
-  // TODO: Should this insert bounds?
+  // TODO: Should this insert bounds? Probably not: this generalizes the matter,
+  // and isn't a constraint, so it shouldn't be propagated. It only matters if
+  // the matter is an implicit type.
   if (rule_insert(inductor, matter, &scheme->as_type, offset) == NULL)
     return NULL;
 
