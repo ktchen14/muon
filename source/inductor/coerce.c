@@ -58,32 +58,33 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       rule->center = result;
 
       target = result;
-      if (rule_search(inductor, source, target, &k) != NULL)
+      if (rule_search(inductor, source, target = result, &k) != NULL)
         return 0;
     }
 
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
-    // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target
+    // ∀(t) | ∃(t ⇒ source), assure that t ⇒ target
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
-      MuonType *a = dart_vertex_at(inductor, implicit_source, 0, i);
-      if (a == target || rule_search(inductor, a, target, &k) != NULL)
+      MuonType *t = dart_vertex_at(inductor, implicit_source, 0, i);
+
+      if (t == target || rule_search(inductor, t, target, &k) != NULL)
         continue;
 
-      if (!is_implicit_type(a))
-        goto coerce_a_target;
+      if (!is_implicit_type(t))
+        goto coerce_t_target;
 
-      if (target->rank > a->rank || a->rank > source->rank)
-        goto coerce_a_target;
+      if (target->rank > t->rank || t->rank > source->rank)
+        goto coerce_t_target;
 
-      if (rule_insert(inductor, a, target, k) == NULL)
+      if (rule_insert(inductor, t, target, k) == NULL)
         return -1;
 
       continue;
 
-    coerce_a_target:
-      if (coerce(inductor, a, target) == -1)
+    coerce_t_target:
+      if (coerce(inductor, t, target) == -1)
         return -1;
     }
 
@@ -120,25 +121,26 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
-    // ∀(b) | ∃(target ⇒ b), assure that source ⇒ b
-    for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
-      MuonType *b = dart_vertex_at(inductor, implicit_target, 1, j);
-      if (b == source || rule_search(inductor, source, b, &k) != NULL)
+    // ∀(t) | ∃(target ⇒ t), assure that source ⇒ t
+    for (size_t i = 0; i < vertex_length(implicit_target, 1); i++) {
+      MuonType *t = dart_vertex_at(inductor, implicit_target, 1, i);
+
+      if (t == source || rule_search(inductor, source, t, &k) != NULL)
         continue;
 
-      if (!is_implicit_type(b))
-        goto coerce_source_b;
+      if (!is_implicit_type(t))
+        goto coerce_source_t;
 
-      if (source->rank > b->rank || b->rank > target->rank)
-        goto coerce_source_b;
+      if (source->rank > t->rank || t->rank > target->rank)
+        goto coerce_source_t;
 
-      if (rule_insert(inductor, source, b, k) == NULL)
+      if (rule_insert(inductor, source, t, k) == NULL)
         return -1;
 
       continue;
 
-    coerce_source_b:
-      if (coerce(inductor, source, b) == -1)
+    coerce_source_t:
+      if (coerce(inductor, source, t) == -1)
         return -1;
     }
 
@@ -163,6 +165,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
       MuonType *a = dart_vertex_at(inductor, implicit_source, 0, i);
+
       if (a == target || rule_search(inductor, a, target, &k) != NULL)
         continue;
 
@@ -183,6 +186,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     // ∀(b) | ∃(target ⇒ b), assure that source ⇒ b
     for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
       MuonType *b = dart_vertex_at(inductor, implicit_target, 1, j);
+
       if (b == source || rule_search(inductor, source, b, &k) != NULL)
         continue;
 
