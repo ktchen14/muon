@@ -32,14 +32,14 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (rule_search(inductor, source, target, &k) != NULL)
       return 0;
 
-    MuonType *result;
-    if ((result = adjust(inductor, target, source->rank, 1)) == NULL)
-      return -1;
+    if (target->rank > source->rank) {
+      MuonType *result;
+      if ((result = adjust(inductor, target, source->rank, 1)) == NULL)
+        return -1;
 
-    // An explicit type must adjust to an explicit type
-    assert(!is_implicit_type(result));
+      // An explicit type must adjust to an explicit type
+      assert(!is_implicit_type(result));
 
-    if (result != target) {
       Hash hash = rule_hash(source, target);
       for (k = 0; hash_at(inductor->rule, hash, k) != NULL; k++)
         ; // recalculate k
@@ -50,7 +50,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       rule->center = result;
 
       target = result;
-      if (rule_search(inductor, source, target = result, &k) != NULL)
+      if (rule_search(inductor, source, target, &k) != NULL)
         return 0;
     }
 
@@ -93,14 +93,14 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (rule_search(inductor, source, target, &k) != NULL)
       return 0;
 
-    MuonType *result;
-    if ((result = adjust(inductor, source, target->rank, 0)) == NULL)
-      return -1;
+    if (source->rank > target->rank) {
+      MuonType *result;
+      if ((result = adjust(inductor, source, target->rank, 0)) == NULL)
+        return -1;
 
-    // An explicit type must adjust to an explicit type
-    assert(!is_implicit_type(result));
+      // An explicit type must adjust to an explicit type
+      assert(!is_implicit_type(result));
 
-    if (result != source) {
       Hash hash = rule_hash(source, target);
       for (k = 0; hash_at(inductor->rule, hash, k) != NULL; k++)
         ; // recalculate k
@@ -258,7 +258,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   }
 
   // This is the only case left that we need to adjust a type
-  if (target->tag == MUON_INSTANCE_TYPE) {
+  if (target->tag == MUON_INSTANCE_TYPE && source->rank > target->rank) {
     if ((source = adjust(inductor, source, target->rank, 0)) == NULL)
       return -1;
   }

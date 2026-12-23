@@ -74,15 +74,12 @@ static MuonType *adjustment_edge(
  * @brief Return the @a root adjusted, adjusting each type in it that isn't
  * adjusted yet (or NULL on error)
  *
- * An implicit type in it is copied, but its bounds aren't adjusted.
+ * The @a root itself must not be adjusted yet. An implicit type in it is
+ * copied, but its bounds aren't adjusted.
  */
 static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
   const Inductor *inductor = adjuster->inductor;
   MuonEngine *engine = inductor->engine;
-
-  MuonType *result;
-  if ((result = adjust_result(root, adjuster->rank)) != NULL)
-    return result;
 
   Hash hash = adjustment_hash(root, adjuster->rank);
 
@@ -266,6 +263,8 @@ except:
 
 MuonType *adjust(
     Inductor *inductor, MuonType *type, size_t rank, _Bool charge) {
+  assert(type->rank > rank);
+
   Adjuster adjuster = {.inductor = inductor, .rank = rank};
 
   Attitude root = {type, charge};
@@ -288,36 +287,42 @@ MuonType *adjust(
       MuonType *vertex = dart_vertex_at(inductor, type, item.charge, i);
 
       Attitude next = {vertex, item.charge};
-      if (!is_implicit_type(next.type)) {
-        if ((next.type = adjust_step(&adjuster, next)) == NULL)
-          goto except;
 
-        // An explicit type must adjust to an explicit type
-        assert(!is_implicit_type(next.type));
+      // The vertex can be a bound of the result as it is
+      if (is_implicit_type(vertex) || vertex->rank <= rank) {
+        if (adjustment_edge(&adjuster, next, result) == NULL)
+          goto except;
+        continue;
       }
+
+      // The vertex may already be adjusted as part of another type
+      MuonType *argument = type_series(next)->result;
+      if (argument == NULL
+          && (argument = adjust_step(&adjuster, next)) == NULL)
+        goto except;
+      next.type = argument;
+
+      // An explicit type must adjust to an explicit type
+      assert(!is_implicit_type(next.type));
 
       if (adjustment_edge(&adjuster, next, result) == NULL)
         goto except;
 
-      // If the vertex is adjusted, then the rule between the vertex and the
-      // result is the path through its adjustment. It isn't a bound.
-      if (next.type != vertex) {
-        MuonType *source = item.charge ? result : vertex;
-        MuonType *target = item.charge ? vertex : result;
+      // The rule between the vertex and the result is the path through the
+      // vertex's adjustment. It isn't a bound.
+      MuonType *source = item.charge ? result : vertex;
+      MuonType *target = item.charge ? vertex : result;
 
-        size_t offset;
-        if (rule_search(inductor, source, target, &offset) != NULL)
-          continue;
+      size_t offset;
+      if (rule_search(inductor, source, target, &offset) != NULL)
+        continue;
 
-        Rule *rule;
-        // TODO: Should this insert bounds? No: the vertex's rank is too high
-        // for it to be a bound of the result. Its adjustment is the bound
-        // instead.
-        if ((rule = rule_just_insert(inductor, source, target, offset))
-            == NULL)
-          goto except;
-        rule->center = next.type;
-      }
+      Rule *rule;
+      // TODO: Should this insert bounds? No: the vertex's rank is too high for
+      // it to be a bound of the result. Its adjustment is the bound instead.
+      if ((rule = rule_just_insert(inductor, source, target, offset)) == NULL)
+        goto except;
+      rule->center = next.type;
     }
   }
 
