@@ -114,13 +114,11 @@ static void assign_node(Detector *detector, MuonNode *node, MuonNode *referent) 
   const Announcement *announcement;
   while ((announcement = detector->announcement) != detector->scope) {
     *name_referent(announcement->name) = announcement->shadow;
-    detector->announcement = zone_deallocate(
-        &detector->zone, announcement, sizeof(*announcement));
+    detector->announcement = zone_deallocate(&detector->zone, announcement);
   }
 
   detector->scope = announcement->scope;
-  detector->announcement = zone_deallocate(
-      &detector->zone, announcement, sizeof(*announcement));
+  detector->announcement = zone_deallocate(&detector->zone, announcement);
 }
 
 static const MuonExport *module_search(

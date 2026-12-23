@@ -432,8 +432,7 @@ int coerce_type(
 
   while (inductor->restraint != NULL) {
     struct Restraint next = *inductor->restraint;
-    inductor->restraint = zone_deallocate(
-        &inductor->zone, inductor->restraint, sizeof(next));
+    inductor->restraint = zone_deallocate(&inductor->zone, inductor->restraint);
 
     inductor->reason = next.reason;
     if (coerce_step(inductor, next.source, next.target) == -1)

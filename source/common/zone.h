@@ -89,4 +89,8 @@ Zone zone_create(size_t area, size_t unit);
   return zone->data != NULL ? &zone->data[zone->volume] : NULL;
 }
 
+#define zone_deallocate(zone, object) ( \
+  zone_deallocate((zone), (object), sizeof(*(object))) \
+)
+
 #endif /* MUON_COMMON_ZONE_I */
