@@ -29,18 +29,24 @@ typedef struct {
   return hash_continue(attitude_hash(attitude), rank) | ~((Hash) -1 >> 1);
 }
 
-/// Return the result of the adjustment of the @a attitude to the @a rank that's
-/// recorded in the @a inductor, or NULL if there isn't one
-[[gnu::pure]] static MuonType *adjustment_get(
-    const Inductor *inductor, Attitude attitude, size_t rank) {
-  Hash hash = adjustment_hash(attitude, rank);
+/// Find the adjustment of the @a attitude that's recorded in the inductor, make
+/// its result the result of the @a attitude in the @a adjuster, and return it
+/// (or NULL if there isn't one)
+static MuonType *adjustment_get(Adjuster *adjuster, Attitude attitude) {
+  Hash hash = adjustment_hash(attitude, adjuster->rank);
 
+  auto vector = adjuster->inductor->adjustment;
   const Adjustment *item;
-  for (size_t i = 0; (item = hash_at(inductor->adjustment, hash, i)) != NULL; i++) {
+  for (size_t i = 0; (item = hash_at(vector, hash, i)) != NULL; i++) {
     if (item->hash != hash)
       continue;
-    if (attitude_eq(item->root, attitude) && item->rank == rank)
-      return item->result;
+    if (!attitude_eq(item->root, attitude))
+      continue;
+    if (item->rank != adjuster->rank)
+      continue;
+
+    type_attach(&adjuster->found, attitude, item->result);
+    return item->result;
   }
   return NULL;
 }
@@ -87,39 +93,33 @@ static MuonType *adjustment_edge(
  * copied, but its bounds aren't adjusted.
  */
 static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
-  const Inductor *inductor = adjuster->inductor;
-  MuonEngine *engine = inductor->engine;
+  MuonEngine *engine = adjuster->inductor->engine;
 
   MuonType *result;
-  if ((result = adjustment_get(inductor, root, adjuster->rank)) != NULL) {
-    type_attach(&adjuster->found, root, result);
+  if ((result = adjustment_get(adjuster, root)) != NULL)
     return result;
-  }
 
   Attitude attitude = type_continue((Attitude) {}, root);
   do {
     // An instance type's matter isn't adjusted
-    if (attitude.type->tag != MUON_INSTANCE_TYPE) {
-      Attitude next = type_at(attitude, type_cursor(attitude)->i++);
+    if (attitude.type->tag == MUON_INSTANCE_TYPE)
+      goto on_return;
 
-      if (!attitude_none(next)) {
-        if (adjust_result(next, adjuster->rank) != NULL)
-          continue;
+    Attitude next;
+    if (attitude_none(next = type_at(attitude, type_cursor(attitude)->i++)))
+      goto on_return;
 
-        MuonType *result;
-        if ((result = adjustment_get(inductor, next, adjuster->rank)) != NULL) {
-          type_attach(&adjuster->found, next, result);
-          continue;
-        }
+    if (adjust_result(next, adjuster->rank) != NULL)
+      continue;
 
-        attitude = type_continue(attitude, next);
-        continue;
-      }
-    }
+    if (adjustment_get(adjuster, next) != NULL)
+      continue;
 
-    // Reconstruct the adjusted type on return
+    attitude = type_continue(attitude, next);
+    continue;
+
+  on_return:
     Attitude *series = &adjuster->complete;
-    MuonType *result;
     switch ON_ABSTRACT_TYPE(attitude.type) {
       case IS_CONCRETE_TYPE(MuonCoreType *core_type) {
         MuonCore *core = core_type->core;
@@ -240,7 +240,6 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
       goto except;
 
   next:
-    Attitude next;
     attitude = type_return(next = attitude);
     type_attach(series, next, result);
   } while (!attitude_none(attitude));
