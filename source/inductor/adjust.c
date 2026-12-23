@@ -29,10 +29,20 @@ typedef struct {
   return hash_continue(attitude_hash(attitude), rank) | ~((Hash) -1 >> 1);
 }
 
-/// Return whether the @a adjustment is of the @a attitude to the @a rank
-[[gnu::const]] static _Bool adjustment_eq(
-    Adjustment adjustment, Attitude attitude, size_t rank) {
-  return attitude_eq(adjustment.root, attitude) && adjustment.rank == rank;
+/// Return the result of the adjustment of the @a attitude to the @a rank that's
+/// recorded in the @a inductor, or NULL if there isn't one
+[[gnu::pure]] static MuonType *adjustment_get(
+    const Inductor *inductor, Attitude attitude, size_t rank) {
+  Hash hash = adjustment_hash(attitude, rank);
+
+  const Adjustment *item;
+  for (size_t i = 0; (item = hash_at(inductor->adjustment, hash, i)) != NULL; i++) {
+    if (item->hash != hash)
+      continue;
+    if (attitude_eq(item->root, attitude) && item->rank == rank)
+      return item->result;
+  }
+  return NULL;
 }
 
 /**
@@ -80,18 +90,10 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
   const Inductor *inductor = adjuster->inductor;
   MuonEngine *engine = inductor->engine;
 
-  Hash hash = adjustment_hash(root, adjuster->rank);
-
-  const Adjustment *item;
-  for (size_t i = 0; (item = hash_at(inductor->adjustment, hash, i)) != NULL; i++) {
-    if (item->hash != hash)
-      continue;
-
-    if (!adjustment_eq(*item, root, adjuster->rank))
-      continue;
-
-    type_attach(&adjuster->found, root, item->result);
-    return item->result;
+  MuonType *result;
+  if ((result = adjustment_get(inductor, root, adjuster->rank)) != NULL) {
+    type_attach(&adjuster->found, root, result);
+    return result;
   }
 
   Attitude attitude = type_continue((Attitude) {}, root);
@@ -104,21 +106,13 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         if (adjust_result(next, adjuster->rank) != NULL)
           continue;
 
-        hash = adjustment_hash(next, adjuster->rank);
-        for (size_t i = 0; (item = hash_at(inductor->adjustment, hash, i)) != NULL; i++) {
-          if (item->hash != hash)
-            continue;
-
-          if (!adjustment_eq(*item, next, adjuster->rank))
-            continue;
-
-          type_attach(&adjuster->found, next, item->result);
-          goto found;
+        MuonType *result;
+        if ((result = adjustment_get(inductor, next, adjuster->rank)) != NULL) {
+          type_attach(&adjuster->found, next, result);
+          continue;
         }
 
         attitude = type_continue(attitude, next);
-
-      found:
         continue;
       }
     }
