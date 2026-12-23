@@ -122,7 +122,7 @@ Constraints are represented as **rules** (edges) in a directed graph (`source/in
 
 **Rule** (`Rule`):
 - `source ⇒ target` means `source <: target`; `vertex[0]` is the source and `vertex[1]` the target
-- `tag`: `NORMAL_RULE` or `ADJUST_RULE` (relates a type to its adjustment to a lower rank, or a copied implicit type to a bound)
+- `tag`: always `NORMAL_RULE`
 - `center`: the type that the rule goes through, if it's a path (optional)
 - `reason`: the node that caused it (optional)
 

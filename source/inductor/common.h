@@ -17,9 +17,6 @@ typedef struct Inductor Inductor;
 
 typedef enum {
   NORMAL_RULE,
-
-  /// Relates a type to its adjustment to a lower rank
-  ADJUST_RULE,
 } RuleTag;
 
 typedef struct {

@@ -122,8 +122,6 @@ void (inductor_debug)( //-
 
     debug("  Type%zu -> Type%zu [", source_type->id, target_type->id);
 
-    if (rule.tag == ADJUST_RULE)
-      debug("color=blue,");
     if (rule.center != NULL)
       debug("color=gray,");
 

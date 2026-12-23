@@ -55,13 +55,11 @@ static MuonType *adjustment_edge(
   size_t offset;
   if (rule_search(inductor, source, target, &offset) != NULL)
     return result;
-  Rule *rule;
   // TODO: Should this insert bounds? Yes: if an end is an implicit type, then
   // the adjustment has to be in the closure like the type it's copied from. If
   // both are explicit types, there's no bound to insert.
-  if ((rule = rule_insert(inductor, source, target, offset)) == NULL)
+  if (rule_insert(inductor, source, target, offset) == NULL)
     return NULL;
-  rule->tag = ADJUST_RULE;
   return result;
 }
 
