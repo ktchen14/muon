@@ -32,6 +32,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (rule_search(inductor, source, target, &k) != NULL)
       return 0;
 
+    // If target must be adjusted, then insert just the rule source ⇒ target
+    // (via result). The rank invariant forbids the dart on source.
     if (target->rank > source->rank) {
       MuonType *result;
       if ((result = adjust(inductor, target, source->rank, 1)) == NULL)
@@ -54,33 +56,29 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         return 0;
     }
 
+    // This is the rule source ⇒ result if we adjusted target, or the rule
+    // source ⇒ target if we didn't.
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
-    // ∀(t) | ∃(t ⇒ source), assure that t ⇒ target
+    // ∀(t) | ∃(t ⇒ source), ensure that we have the rule t ⇒ target
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
       MuonType *t = dart_vertex_at(inductor, implicit_source, 0, i);
 
       if (t == target || rule_search(inductor, t, target, &k) != NULL)
         continue;
 
-      // If t and target aren't implicit, then just coerce t ⇒ target
-      if (!is_implicit_type(t))
-        goto coerce_t_target;
+      // If this t is an implicit type, then we must ensure that ∀(c | c ⇒ t),
+      // c is coercible to target. But from the closure invariant, each c (or
+      // its adjustment c') is also a t in this loop. So we can just add the
+      // rule t ⇒ target, as long as target doesn't need to be adjusted to t's
+      // rank.
+      if (is_implicit_type(t) && t->rank >= target->rank) {
+        if (rule_insert(inductor, t, target, k) == NULL)
+          return -1;
+        continue;
+      }
 
-      // The target must be adjusted to be adjacent to t
-      if (target->rank > t->rank)
-        goto coerce_t_target;
-
-      // Each lower bound of t, or its adjustment, is also one of source, so it's
-      // visited here. The adjustment is enough: if c' is the adjustment of c,
-      // then c <: c' <: target. Just draw the edge.
-      if (rule_insert(inductor, t, target, k) == NULL)
-        return -1;
-
-      continue;
-
-    coerce_t_target:
       if (coerce(inductor, t, target) == -1)
         return -1;
     }
@@ -93,6 +91,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (rule_search(inductor, source, target, &k) != NULL)
       return 0;
 
+    // If source must be adjusted, then insert just the rule source ⇒ target
+    // (via result). The rank invariant forbids the dart on target.
     if (source->rank > target->rank) {
       MuonType *result;
       if ((result = adjust(inductor, source, target->rank, 0)) == NULL)
@@ -115,33 +115,29 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         return 0;
     }
 
+    // This is the rule result ⇒ target if we adjusted source, or the rule
+    // source ⇒ target if we didn't.
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
-    // ∀(t) | ∃(target ⇒ t), assure that source ⇒ t
+    // ∀(t) | ∃(target ⇒ t), ensure that we have the rule source ⇒ t
     for (size_t i = 0; i < vertex_length(implicit_target, 1); i++) {
       MuonType *t = dart_vertex_at(inductor, implicit_target, 1, i);
 
       if (t == source || rule_search(inductor, source, t, &k) != NULL)
         continue;
 
-      // If both are explicit types, then neither is a bound
-      if (!is_implicit_type(t))
-        goto coerce_source_t;
+      // If this t is an implicit type, then we must ensure that ∀(c | t ⇒ c),
+      // source is coercible to c. But from the closure invariant, each c (or
+      // its adjustment c') is also a t in this loop. So we can just add the
+      // rule source ⇒ t, as long as source doesn't need to be adjusted to t's
+      // rank.
+      if (is_implicit_type(t) && t->rank >= source->rank) {
+        if (rule_insert(inductor, source, t, k) == NULL)
+          return -1;
+        continue;
+      }
 
-      // The source has to be adjusted to be a bound of t
-      if (source->rank > t->rank)
-        goto coerce_source_t;
-
-      // Each upper bound of t, or its adjustment, is also one of target, so it's
-      // visited here. The adjustment is enough: if c' is the adjustment of c,
-      // then source <: c' <: c. Just draw the edge.
-      if (rule_insert(inductor, source, t, k) == NULL)
-        return -1;
-
-      continue;
-
-    coerce_source_t:
       if (coerce(inductor, source, t) == -1)
         return -1;
     }
@@ -341,28 +337,47 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   if ((instance_type = muon_type_cast(target, instance_type)) != NULL) {
     MuonType *matter = instance_type->matter;
 
-    MuonType *result = source;
-    MuonType *next_target = matter;
-    MuonSchemeType *scheme_type;
     if (source->rank > target->rank) {
+      MuonType *result;
       if ((result = adjust(inductor, source, target->rank, 0)) == NULL)
         return -1;
-      next_target = target;
-    } else if ((scheme_type = muon_type_cast(source, scheme_type)) != NULL) {
-      if ((result = scheme_instance(inductor, scheme_type, matter->rank)) == NULL)
+
+      // An explicit type must adjust to an explicit type
+      assert(!is_implicit_type(result));
+
+      Hash hash = rule_hash(source, target);
+      for (k = 0; hash_at(inductor->rule, hash, k) != NULL; k++)
+        ; // recalculate k
+
+      Rule *rule;
+      if ((rule = rule_just_insert(inductor, source, target, k)) == NULL)
         return -1;
+      rule->center = result;
+
+      source = result;
+      if (rule_search(inductor, source, target, &k) != NULL)
+        return 0;
     }
 
-    // Either can insert a rule, so recalculate k
-    rule_search(inductor, source, target, &k);
+    MuonSchemeType *scheme_type;
+    if ((scheme_type = muon_type_cast(source, scheme_type)) == NULL) {
+      if (rule_just_insert(inductor, source, target, k) == NULL)
+        return -1;
+      return coerce(inductor, source, matter);
+    }
+
+    size_t rank = matter->rank;
+    MuonInstance *instance;
+    if ((instance = scheme_instance(inductor, scheme_type, rank)) == NULL)
+      return -1;
 
     Rule *rule;
     if ((rule = rule_just_insert(inductor, source, target, k)) == NULL)
       return -1;
-    if (result != source)
-      rule->center = result;
+    rule->tag = INSTANCE_RULE;
+    rule->instance = instance;
 
-    return coerce(inductor, result, next_target);
+    return coerce(inductor, instance->result, matter);
   }
 
   if (join_type != NULL && join_type->argc == 0) {

@@ -6,24 +6,18 @@
 #include <errno.h>
 #include <stddef.h>
 
-/// @internal Return the mutable engine of the @a instance
-static inline MuonEngine *unlock_engine(struct MuonInstance *instance) {
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-  return (MuonEngine *) instance->engine;
-#pragma GCC diagnostic pop
-}
-
 MuonInstance *muon_instance(
     MuonEngine *engine,
     MuonSchemeType *scheme,
-    MuonImplicitType *const argv[]) {
-  struct MuonInstance *result;
-  if ((result = instance_allocate(engine, scheme)) == NULL)
+    MuonType *result,
+    MuonType *const argv[]) {
+  struct MuonInstance *instance;
+  if ((instance = instance_allocate(engine, scheme)) == NULL)
     return NULL;
+  instance->result = result;
   for (size_t i = 0; i < scheme->argc; i++)
-    result->argv[i] = argv[i];
-  return instance_activate(result);
+    instance->argv[i] = argv[i];
+  return instance_activate(engine, instance);
 }
 
 struct MuonInstance *instance_allocate(
@@ -37,13 +31,12 @@ struct MuonInstance *instance_allocate(
   struct MuonInstance *result;
   if ((result = engine_allocate(engine, size)) == NULL)
     return NULL;
-  *result = (MuonInstance) {.engine = engine, .scheme = scheme};
+  *result = (MuonInstance) {.scheme = scheme};
   return result;
 }
 
-MuonInstance *instance_activate(struct MuonInstance *instance) {
-  MuonEngine *engine = unlock_engine(instance);
-
-  instance->id = as_engine(engine)->instance_number++;
+MuonInstance *instance_activate(
+    MuonEngine *engine, struct MuonInstance *instance) {
+  instance->engine = engine;
   return instance;
 }

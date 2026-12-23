@@ -109,9 +109,6 @@ static int type_cmp(const void *a, const void *b) {
 /// @a other in it
 [[gnu::nonnull, gnu::pure]] static _Bool is_redundant(
     MuonType *type, MuonType *other, _Bool charge) {
-  // assess() can't compare a scheme type
-  if (type->tag == MUON_SCHEME_TYPE || other->tag == MUON_SCHEME_TYPE)
-    return type == other;
   return charge ? assess(other, type) : assess(type, other);
 }
 

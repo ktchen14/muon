@@ -8,13 +8,19 @@
 
 typedef const struct MuonInstance {
   const MuonEngine *engine;
-  size_t id;
   MuonSchemeType *scheme;
-  MuonImplicitType *argv[];
+
+  /// The scheme's matter, with each of its variables replaced from argv
+  MuonType *result;
+
+  MuonType *argv[];
 } MuonInstance;
 
 MuonInstance *muon_instance(
-    MuonEngine *engine, MuonSchemeType *scheme, MuonImplicitType *const argv[])
-  MUON_HINT_SUFFIX(nonnull(1, 2));
+    MuonEngine *engine,
+    MuonSchemeType *scheme,
+    MuonType *result,
+    MuonType *const argv[])
+  MUON_HINT_SUFFIX(nonnull(1, 2, 3));
 
 #endif /* MUON_ENGINE_INSTANCE_H */

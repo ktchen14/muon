@@ -6,8 +6,9 @@
 /**
  * @brief Assess whether @a source <: @a target
  *
- * Neither @a source nor @a target may have an implicit type, an instantiation
- * site, or a scheme type in it.
+ * Neither @a source nor @a target may have an implicit type or an instantiation
+ * site in it. Two different scheme types are never compared, so this can return
+ * 0 even if one is a subtype of the other.
  *
  * @return whether @a source <: @a target
  */

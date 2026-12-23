@@ -1,7 +1,7 @@
 # Instance types
 
 Design notes. The induction section is implemented in `coerce.c` and `scheme.c`. The
-reduction section isn't implemented.
+reduction and existentials sections aren't implemented.
 
 Notation: `a`, `b`, `c` are implicit types, `S` is a scheme type, `S'` is an
 instantiation of `S`, `ρ` is a skolem type, `C` is any other explicit type, and
@@ -43,15 +43,18 @@ When an explicit type reaches an instance:
 
 | Source   | Continues as                 | Records                                                            |
 | -------- | ---------------------------- | ------------------------------------------------------------------ |
-| `S`      | `S' => M`                    | `S => S'` with the vector, and `S => Instance(M)` with center `S'` |
+| `S`      | `S' => M`                    | `S => Instance(M)` with the instance (`S'` and the vector)       |
 | `ρ`      | `meet(ρ) => Instance(M)`     | Nothing, as `ρ` always goes through `meet(ρ)`                      |
 | Join     | each member `=> Instance(M)` | `join => Instance(M)`                                              |
 | `C`      | `C => M`                     | `C => Instance(M)`                                                 |
 
 - The *vector* is the implicit types that take the place of the scheme's binders.
-  It belongs to `S => S'`, because `S' => M` is an ordinary rule.
-- `S => S'` and `S => Instance(M)` are only records, so they're inserted with
-  `rule_just_insert`. `S' => M` is a normal rule, and can add bounds.
+- `S => Instance(M)` is only a record, so it's inserted with `rule_just_insert`.
+  `S' => M` is a normal rule, and can add bounds.
+- There's no `S => S'` or `S => M` rule in induction, as `S` isn't a subtype of
+  either. If there were, then `coerce` would take it to mean that, and skip the
+  check. For example, `s[]` where `s` is `∀t. Integer` would make `s ∷ Integer`
+  valid.
 - Without the `S => Instance(M)` rule in step 2, there'd be no path from `S` to the
   instance if an implicit type that has `S` as a bound is solved to `solution(M)`.
 - If `S` reaches both an instance and its adjustment, it can be instantiated once for
@@ -140,12 +143,27 @@ the instance.
 
 The vector is made of ordinary implicit types with the rank of `M`. They can be
 solved at any time before coercions are emitted, but walking the nodes may never
-reach them, so the vector of each `S => S'` rule has to be solved explicitly.
+reach them, so the vector of each `S => Instance(M)` rule has to be solved
+explicitly.
 
-Then, for each `S => S' => M`, record:
+Then, for each `S => Instance(M)` that's an `INSTANCE_RULE`, record
+`solution(S) => solution(M)` as an `INSTANCE_RULE` too. Its instance has
+`solution(S')` and the solution of each type in the vector. This is safe in
+reduction, as each constraint is already checked.
 
-- `solution(S) => solution(S')`, with the solution of each type in the vector
-- `solution(S) => solution(M)`, with center `solution(S')`
+`assess` can use these rules too, to simplify a join or a meet. Whether there's one
+can depend on unrelated code, but only the solution that's picked changes, and that's
+never part of an interface. If `assess` finds that `S => G` only through `F`, then it
+has to record `S => G` with center `F`, as it can't be worked out from the two ends.
+Until these rules are recorded, `assess` takes a scheme to be a subtype of nothing but
+itself (and of a join that has it, or ⊤), which is valid but less precise.
+
+`assess` can use an instance rule only if nothing in its instance (the vector or the
+result) has a higher rank than both ends of the rule. Otherwise, the scheme could be
+instantiated where a skolem type that the vector needs isn't in scope. Checking the
+two ends isn't enough, as a variable that isn't in the scheme's matter is only in the
+vector. An ordinary comparison doesn't need this: each type compared is a bound of the
+type being solved, so it's already in scope there.
 
 If two instantiations have the same solutions at both ends, either will do.
 
@@ -153,10 +171,70 @@ If two instantiations have the same solutions at both ends, either will do.
 solved to it, then the coercion at the instance is the identity, and must not
 instantiate it again.
 
+## Existentials
+
+An existential type `E` would mirror a scheme type. This needs a `MuonExistsType`, but
+otherwise reuses the instance type in reverse, as the source of a rule:
+
+- `S => Instance(M)` instantiates `S` to `S'`, and continues with `S' => M`.
+- `Instance(M) => E` instantiates `E` to `E'`, and continues with `M => E'`. This packs
+  a value of type `M` into `E`.
+
+The rest is mirrored too:
+
+- The rule is `Instance(M) => E`, an `INSTANCE_RULE` that holds `E'` and the vector.
+  There's no `M => E` rule in induction.
+- The vector has the rank of `M`. If the rank of `E` is higher than the instance's,
+  then `E` is adjusted first, at charge 1.
+- If the target is any other explicit type `C`, continue with `M => C`.
+
+The variance of the binders is flipped, though. In a scheme type, the `join` of a
+binder has the charge of the type, and the `meet` has the inverse. In an existential
+type, it's the other way around.
+
+### `Instance(M₁) => Instance(M₂)` is an error
+
+This happens if a value is packed, and then reaches an instantiation. It's rejected,
+and the user has to add a type annotation between the two, because:
+
+- **It's ambiguous.** If `M₁` is a scheme type and `M₂` is an existential type, then
+  either one, or both, could be instantiated. They're usually still implicit types at
+  this point, so we can't look at them to decide.
+- **There may be no solution.** In `Instance(M₁) => a => Instance(M₂)`, the lower
+  semisolution of `a` needs `solution(M₁)`, and the upper needs `solution(M₂)`. If `a`
+  has a lower rank than both, then neither is possible.
+
+By closure, an `a` with an instance on both sides always causes this error. So in a
+valid program, `a` always has a semisolution that's possible:
+
+| Instance bounds of `a` | Always possible |
+| ---------------------- | --------------- |
+| None                   | Either          |
+| Only above `a`         | Lower           |
+| Only below `a`         | Upper           |
+
+So `implicit_solution` can't always return the lower one once there are existentials.
+
+### Syntax
+
+`[]x` packs `x`, as the mirror image of `x[]`. A vector will have to use some other
+syntax. `x[]` binds tighter, so `[]x[]` is `[](x[])`, which instantiates `x` and then
+packs the result. `([]x)[]` is always an error.
+
 ## Open questions
 
 - How are the bounds of a scheme compiled? The argument about rank assumes that a
   bounded variable's coercions are passed at runtime, or that a scheme is
   specialized for each instantiation.
+- How is an explicit instantiation recorded, once `s[T]` can be written? A solved rule
+  is found by its two ends, so if `t` isn't in the matter of `s`, then `s[ρ]` and
+  `s[σ]` in separate bodies share a rule, and one of them gets the wrong vector. It
+  probably has to be recorded for its own site. An inferred instantiation doesn't have
+  this problem, as such a variable is related only to its own bounds.
+- How is an existential unpacked? It's the mirror image of entering a `∀` body: `E` is
+  opened with a fresh skolem type for each binder, at the rank of a new scope. `E` has
+  to be known when the scope is opened, so this probably needs a type annotation.
+- What does `[]f x` mean? `([]f) x` is always an error, as it packs `f` and then
+  calls it, but `[](f x)` would make `f []x y` surprising.
 - How does `a` pick between its semisolutions if both are possible?
   `implicit_solution` always returns the lower one now.

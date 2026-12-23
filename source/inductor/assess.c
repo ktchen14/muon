@@ -71,6 +71,11 @@ _Bool assess(MuonType *source, MuonType *target) {
   if (alternative)
     return 0;
 
+  // TODO: A scheme type can also be instantiated to the target. Once reduce
+  // records each instantiation between solutions, look for one here.
+  if (source->tag == MUON_SCHEME_TYPE || target->tag == MUON_SCHEME_TYPE)
+    return 0;
+
   MuonCoreType *core_source = muon_type_cast(source, core_source);
   assert(core_source != NULL);
 

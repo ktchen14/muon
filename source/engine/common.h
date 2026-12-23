@@ -22,7 +22,6 @@ typedef struct {
 typedef struct {
   size_t node_number[MUON_NODE_NUMBER];
   size_t type_number;
-  size_t instance_number;
 
   MuonCore *boolean_core;
   MuonCore *integer_core;

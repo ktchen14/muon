@@ -95,56 +95,39 @@ SchemeEntrance *scheme_entrance(
   return &view->entrance;
 }
 
-MuonType *scheme_instance(
+MuonInstance *scheme_instance(
     Inductor *inductor, MuonSchemeType *scheme, size_t rank) {
   MuonEngine *engine = inductor->engine;
 
-  size_t size;
-  if (rare(__builtin_mul_overflow(scheme->argc, sizeof(MuonType *), &size)))
-    return errno = ENOMEM, NULL;
+  struct MuonInstance *object;
+  if ((object = instance_allocate(engine, scheme)) == NULL)
+    return NULL;
 
   // Each variable becomes a fresh implicit type α at the rank
-  MuonType **argv;
-  if ((argv = engine_allocate(engine, size)) == NULL)
-    return NULL;
   for (size_t i = 0; i < scheme->argc; i++) {
     MuonImplicitType *argument;
     if ((argument = muon_implicit_type(engine, rank)) == NULL)
       return NULL;
-    argv[i] = &argument->as_type;
+    object->argv[i] = &argument->as_type;
   }
 
-  MuonType *matter;
-  if ((matter = scheme_open(engine, scheme, argv)) == NULL)
+  if ((object->result = scheme_open(engine, scheme, object->argv)) == NULL)
     return NULL;
 
   // ∀(L <: a <: U), coerce L <: α <: U where α is the instance of a
   for (size_t i = 0; i < scheme->argc; i++) {
     MuonType *join = open_result(scheme->argv[i].join, 1);
-    if (coerce(inductor, join, argv[i]) == -1)
+    if (coerce(inductor, join, object->argv[i]) == -1)
       return scheme_close(scheme), NULL;
 
     MuonType *meet = open_result(scheme->argv[i].meet, 1);
-    if (coerce(inductor, argv[i], meet) == -1)
+    if (coerce(inductor, object->argv[i], meet) == -1)
       return scheme_close(scheme), NULL;
   }
 
   scheme_close(scheme);
 
-  // The scheme isn't a bound of its instance, even if that's an implicit type.
-  // If no variable is in the matter, then each instance has the same matter, so
-  // the rule may be there already. The variables of any of them will do.
-  size_t offset;
-  Rule *rule;
-  rule = rule_search(inductor, &scheme->as_type, matter, &offset);
-  if (rule == NULL) {
-    rule = rule_just_insert(inductor, &scheme->as_type, matter, offset);
-    if (rule == NULL)
-      return NULL;
-  }
-  rule->argv = argv;
-
-  return matter;
+  return instance_activate(engine, object);
 }
 
 static MuonType *open_result(MuonType *type, size_t rise) {

@@ -122,8 +122,9 @@ Constraints are represented as **rules** (edges) in a directed graph (`source/in
 
 **Rule** (`Rule`):
 - `source ⇒ target` means `source <: target`; `vertex[0]` is the source and `vertex[1]` the target
-- `tag`: always `NORMAL_RULE`
+- `tag`: `INSTANCE_RULE` if it instantiates its source, a scheme type, at an instance type; otherwise `NORMAL_RULE`
 - `center`: the type that the rule goes through, if it's a path (optional)
+- `instance`: in place of `center`, the instance that an `INSTANCE_RULE` goes through
 - `reason`: the node that caused it (optional)
 
 **Rule table** (`Inductor.rule`, a `HashVector(Rule)` keyed by `rule_hash(source, target)`):

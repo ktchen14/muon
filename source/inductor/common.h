@@ -17,6 +17,10 @@ typedef struct Inductor Inductor;
 
 typedef enum {
   NORMAL_RULE,
+
+  /// Instantiates its source, a scheme type. The source isn't a subtype of the
+  /// target.
+  INSTANCE_RULE,
 } RuleTag;
 
 typedef struct {
@@ -47,13 +51,13 @@ typedef struct {
     /// The type that source ⇒ target goes through, if it's a path (optional)
     MuonType *center;
 
+    /// If this is an INSTANCE_RULE, the instance that source ⇒ target goes
+    /// through
+    MuonInstance *instance;
+
     /// When the source is a meet type or the target is a join type, the index
     size_t i;
   };
-
-  /// If this rule instantiates its source, a scheme type, the type that takes
-  /// the place of each of its variables (otherwise NULL)
-  MuonType *const *argv;
 } Rule;
 
 /// The i-th bound of an implicit type at a charge: the vertex at the other end

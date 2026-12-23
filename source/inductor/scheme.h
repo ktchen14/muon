@@ -35,12 +35,11 @@ struct SchemeEntrance {
  * @brief Instantiate the @a scheme at the @a rank
  *
  * Each of its binders is opened with a fresh implicit type, which is coerced to
- * lie within the binder's bounds. A rule that holds these types is drawn from
- * the scheme to its opened matter.
+ * lie within the binder's bounds. No rule is drawn from the scheme.
  *
- * @return the instance's matter on success; otherwise @c NULL
+ * @return the instance on success; otherwise @c NULL
  */
-[[gnu::nonnull]] MuonType *scheme_instance(
+[[gnu::nonnull]] MuonInstance *scheme_instance(
     Inductor *inductor, MuonSchemeType *scheme, size_t rank);
 
 #endif /* MU_INDUCTOR_SCHEME_I */

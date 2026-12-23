@@ -7,11 +7,10 @@
 
 #include <stddef.h>
 
-struct MuonInstance *instance_allocate(
-    MuonEngine *engine, MuonSchemeType *scheme)
-  MUON_HINT_SUFFIX(nonnull);
+[[gnu::nonnull]] struct MuonInstance *instance_allocate(
+    MuonEngine *engine, MuonSchemeType *scheme);
 
-MuonInstance *instance_activate(struct MuonInstance *instance)
-  MUON_HINT_SUFFIX(nonnull);
+[[gnu::nonnull]] MuonInstance *instance_activate(
+    MuonEngine *engine, struct MuonInstance *instance);
 
 #endif /* MUON_ENGINE_INSTANCE_I */
