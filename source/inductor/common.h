@@ -88,15 +88,16 @@ struct Inductor {
   /// root) and the rank it was adjusted to
   HashVector(Adjustment) adjustment;
 
-  /// Each source ⇒ target still to be coerced, with the node that's its reason,
-  /// in a stack
-  // TODO: Replace this with a vector
-  size_t restraint_length;
+  /// Zone to allocate each restraint in
+  Zone zone;
+
+  /// The most recent source ⇒ target still to be coerced, with the node that's
+  /// its reason, or NULL if there's none
   struct Restraint {
     MuonType *source;
     MuonType *target;
     MuonNode *reason;
-  } restraint[1024];
+  } *restraint;
 
   MuonCore *datatype_core;
 

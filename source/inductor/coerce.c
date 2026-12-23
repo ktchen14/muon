@@ -5,7 +5,6 @@
 #include "scheme.h"
 
 #include <assert.h>
-#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -415,14 +414,13 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 }
 
 int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
-  size_t volume = sizeof(inductor->restraint) / sizeof(inductor->restraint[0]);
-  if (inductor->restraint_length >= volume)
-    return errno = ENOMEM, -1;
-
-  inductor->restraint[inductor->restraint_length++] = (struct Restraint) {
+  struct Restraint *restraint;
+  if ((restraint = zone_allocate(&inductor->zone, struct Restraint)) == NULL)
+    return -1;
+  *restraint = (struct Restraint) {
     .source = source, .target = target, .reason = inductor->reason
   };
-  return 0;
+  return inductor->restraint = restraint, 0;
 }
 
 int coerce_type(
@@ -432,8 +430,11 @@ int coerce_type(
   if (coerce(inductor, source, target) == -1)
     return -1;
 
-  while (inductor->restraint_length > 0) {
-    struct Restraint next = inductor->restraint[--inductor->restraint_length];
+  while (inductor->restraint != NULL) {
+    struct Restraint next = *inductor->restraint;
+    inductor->restraint = zone_deallocate(
+        &inductor->zone, inductor->restraint, sizeof(next));
+
     inductor->reason = next.reason;
     if (coerce_step(inductor, next.source, next.target) == -1)
       return -1;

@@ -33,6 +33,9 @@ MuonInductor *muon_induce_initialize(
     .rule = rule,
     .dart = dart,
     .adjustment = adjustment,
+
+    // Leave room in each area for its header and the allocator's own header
+    .zone = zone_create(4096 - 32, _Alignof(struct Restraint)),
   };
 
   Engine *internal = as_engine(engine);
