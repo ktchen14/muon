@@ -35,7 +35,8 @@ struct SchemeEntrance {
  * @brief Instantiate the @a scheme at the @a rank
  *
  * Each of its binders is opened with a fresh implicit type, which is coerced to
- * lie within the binder's bounds.
+ * lie within the binder's bounds. A rule that holds these types is drawn from
+ * the scheme to its opened matter.
  *
  * @return the instance's matter on success; otherwise @c NULL
  */

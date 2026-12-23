@@ -99,8 +99,14 @@ MuonType *scheme_instance(
     Inductor *inductor, MuonSchemeType *scheme, size_t rank) {
   MuonEngine *engine = inductor->engine;
 
+  size_t size;
+  if (rare(__builtin_mul_overflow(scheme->argc, sizeof(MuonType *), &size)))
+    return errno = ENOMEM, NULL;
+
   // Each variable becomes a fresh implicit type α at the rank
-  MuonType *argv[scheme->argc + 1];
+  MuonType **argv;
+  if ((argv = engine_allocate(engine, size)) == NULL)
+    return NULL;
   for (size_t i = 0; i < scheme->argc; i++) {
     MuonImplicitType *argument;
     if ((argument = muon_implicit_type(engine, rank)) == NULL)
@@ -124,6 +130,20 @@ MuonType *scheme_instance(
   }
 
   scheme_close(scheme);
+
+  // The scheme isn't a bound of its instance, even if that's an implicit type.
+  // If no variable is in the matter, then each instance has the same matter, so
+  // the rule may be there already. The variables of any of them will do.
+  size_t offset;
+  Rule *rule;
+  rule = rule_search(inductor, &scheme->as_type, matter, &offset);
+  if (rule == NULL) {
+    rule = rule_just_insert(inductor, &scheme->as_type, matter, offset);
+    if (rule == NULL)
+      return NULL;
+  }
+  rule->argv = argv;
+
   return matter;
 }
 

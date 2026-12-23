@@ -1,7 +1,7 @@
 # Instance types
 
-Design notes. None of this is implemented unless it says so, and the examples
-were worked out by reading the code, not by running it.
+Design notes. The induction section is implemented in `coerce.c` and `scheme.c`. The
+reduction section isn't implemented.
 
 Notation: `a`, `b`, `c` are implicit types, `S` is a scheme type, `S'` is an
 instantiation of `S`, `ρ` is a skolem type, `C` is any other explicit type, and
@@ -15,8 +15,11 @@ target of a rule.
 
 We never emit a coercion to `Instance(M)`. The two expressions that create one
 (instance and invoke) need a value of type `solution(M)`, so the coercion is
-always `solution(source) → solution(M)`. Each should record `M` as its node's
-target, instead of the instance type.
+always `solution(source) → solution(M)`. Each records the instance type as its
+node's target, as that's what the rule from the source is drawn to.
+
+An instantiation opens exactly one layer: one scheme type, with all of its binders.
+If its matter is itself a scheme type, then that isn't instantiated.
 
 The two ranks mean different things:
 
@@ -32,34 +35,34 @@ explicit type that flows into `a`.
 
 When an explicit type reaches an instance:
 
-1. If its rank is higher than the instance's, adjust it.
-2. If there's already a rule from the (adjusted) source to `M`, stop.
+1. If there's already a rule from the source to `Instance(M)`, stop.
+2. If its rank is higher than the instance's, adjust it to `S₀`, record
+   `S => Instance(M)` with center `S₀`, and continue with `S₀ => Instance(M)`. (A
+   join or a skolem is taken apart first, so it's each part that's adjusted.)
 3. Otherwise, continue as follows:
 
-| Source   | Continues as                | Records                                                      |
-| -------- | --------------------------- | ------------------------------------------------------------ |
-| `S`      | `S' => M`                   | `S => S'` with the vector, and `S => M` with center `S'`     |
-| `ρ`      | `meet(ρ) => Instance(M)`    | `ρ => M` with center `meet(ρ)`                               |
-| Join     | each member `=> Instance(M)`| `join => M`                                                  |
-| `C`      | `C => M`                    | `C => M`                                                     |
+| Source   | Continues as                 | Records                                                            |
+| -------- | ---------------------------- | ------------------------------------------------------------------ |
+| `S`      | `S' => M`                    | `S => S'` with the vector, and `S => Instance(M)` with center `S'` |
+| `ρ`      | `meet(ρ) => Instance(M)`     | Nothing, as `ρ` always goes through `meet(ρ)`                      |
+| Join     | each member `=> Instance(M)` | `join => Instance(M)`                                              |
+| `C`      | `C => M`                     | `C => Instance(M)`                                                 |
 
 - The *vector* is the implicit types that take the place of the scheme's binders.
   It belongs to `S => S'`, because `S' => M` is an ordinary rule.
-- `S => S'` and `S => M` are only records, so they're inserted with
+- `S => S'` and `S => Instance(M)` are only records, so they're inserted with
   `rule_just_insert`. `S' => M` is a normal rule, and can add bounds.
-- If step 1 adjusts `S` to `S₀`, also record `S => M` with center `S₀`.
-  Otherwise there's no path from `S` to `M` if an implicit type that has `S` as a
-  bound is solved to `solution(M)`.
-- If `S` reaches both an instance and its adjustment, step 2 means that it's
-  instantiated once, as both have the same `M`. If `S` has to be adjusted for one
-  of them, then `S` and `S₀` are different schemes, and each is instantiated.
+- Without the `S => Instance(M)` rule in step 2, there'd be no path from `S` to the
+  instance if an implicit type that has `S` as a bound is solved to `solution(M)`.
+- If `S` reaches both an instance and its adjustment, it can be instantiated once for
+  each. That's redundant but sound, as both have the same `M`.
 - A skolem always goes through its meet, as `coerce_step` does now. The skolem may
   stand for a scheme, so its instance isn't known to be the skolem itself.
   `∀(u: u -> *) lambda x = x[]` is valid, and the result is ⊤.
   `∀(u: u -> u) lambda x = x[]` isn't, as it needs `⊤ => ρ`.
-- An ordinary `S => M` rule, where `S` flows into `M` without being instantiated,
-  would make step 2 skip the instantiation. This seems to need a nested scheme
-  like `∀t. S`. Until that's supported, assert that the rule found has a center.
+- `S => Instance(M)` means that `S` is instantiated here, and `S => M` means that `S`
+  is a subtype of `M`. Both can hold, for example if `Join(S, ∀t. S)` reaches the
+  instance, so neither can take the place of the other.
 
 If nothing explicit ever reaches the instance, then it adds no lower bound to `M`.
 ⊥ is then a correct solution, for example for `f` in `lambda f = f 1` if it has no

@@ -257,12 +257,6 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     return 0;
   }
 
-  // This is the only case left that we need to adjust a type
-  if (target->tag == MUON_INSTANCE_TYPE && source->rank > target->rank) {
-    if ((source = adjust(inductor, source, target->rank, 0)) == NULL)
-      return -1;
-  }
-
   if (source == target)
     return 0;
 
@@ -345,23 +339,30 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
   MuonInstanceType *instance_type;
   if ((instance_type = muon_type_cast(target, instance_type)) != NULL) {
-    // TODO: is this right?
-    // TODO: Should this insert bounds? It doesn't matter: both ends are
-    // explicit types, so there's no bound to insert. rule_just_insert() would
-    // make that clear.
-    if (rule_insert(inductor, source, target, k) == NULL)
-      return -1;
+    MuonType *matter = instance_type->matter;
 
+    MuonType *result = source;
+    MuonType *next_target = matter;
     MuonSchemeType *scheme_type;
+    if (source->rank > target->rank) {
+      if ((result = adjust(inductor, source, target->rank, 0)) == NULL)
+        return -1;
+      next_target = target;
+    } else if ((scheme_type = muon_type_cast(source, scheme_type)) != NULL) {
+      if ((result = scheme_instance(inductor, scheme_type, matter->rank)) == NULL)
+        return -1;
+    }
 
-    if ((scheme_type = muon_type_cast(source, scheme_type)) == NULL)
-      return coerce(inductor, source, instance_type->matter);
+    // Either can insert a rule, so recalculate k
+    rule_search(inductor, source, target, &k);
 
-    size_t rank = instance_type->matter->rank;
-    if ((source = scheme_instance(inductor, scheme_type, rank)) == NULL)
+    Rule *rule;
+    if ((rule = rule_just_insert(inductor, source, target, k)) == NULL)
       return -1;
+    if (result != source)
+      rule->center = result;
 
-    return coerce(inductor, source, instance_type->matter);
+    return coerce(inductor, result, next_target);
   }
 
   if (join_type != NULL && join_type->argc == 0) {
