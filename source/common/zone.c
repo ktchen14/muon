@@ -49,6 +49,9 @@ void *zone_extend_allocate(Zone *zone, size_t size) {
 }
 
 void zone_reduce(Zone *zone) {
+  // TODO: Keep the last area when it's empty, and free it only in zone_delete().
+  // Otherwise, a zone that's repeatedly emptied allocates an area each time.
+
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wcast-align"
   auto area = (struct Area *) (zone->data - offsetof(struct Area, data));
