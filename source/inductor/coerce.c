@@ -64,21 +64,17 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (t == target || rule_search(inductor, t, target, &k) != NULL)
         continue;
 
-      // If both are explicit types, then neither is a bound
+      // If t and target aren't implicit, then just coerce t ⇒ target
       if (!is_implicit_type(t))
         goto coerce_t_target;
 
-      // The target has to be adjusted to be a bound of t
+      // The target must be adjusted to be adjacent to t
       if (target->rank > t->rank)
         goto coerce_t_target;
 
-      // The source may have the adjustment of a lower bound of t in place of the
-      // bound itself, so the bound has to be visited from t
-      if (t->rank > source->rank)
-        goto coerce_t_target;
-
-      // Each lower bound of t is also one of source, so it's visited here. Just
-      // draw the edge.
+      // Each lower bound of t, or its adjustment, is also one of source, so it's
+      // visited here. The adjustment is enough: if c' is the adjustment of c,
+      // then c <: c' <: target. Just draw the edge.
       if (rule_insert(inductor, t, target, k) == NULL)
         return -1;
 
@@ -137,13 +133,9 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (source->rank > t->rank)
         goto coerce_source_t;
 
-      // The target may have the adjustment of an upper bound of t in place of the
-      // bound itself, so the bound has to be visited from t
-      if (t->rank > target->rank)
-        goto coerce_source_t;
-
-      // Each upper bound of t is also one of target, so it's visited here. Just
-      // draw the edge.
+      // Each upper bound of t, or its adjustment, is also one of target, so it's
+      // visited here. The adjustment is enough: if c' is the adjustment of c,
+      // then source <: c' <: c. Just draw the edge.
       if (rule_insert(inductor, source, t, k) == NULL)
         return -1;
 
@@ -170,6 +162,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
     // Relate source, and each a | ∃(a ⇒ source), to target, and to each
     // b | ∃(target ⇒ b)
+    //
+    // TODO: Do we have to call coerce() when a's rank > source or b's rank >
+    // target? If c ⇒ a, then source may only have c's adjustment c'. As
+    // c <: c' <: target, relating c' to target is sound. But unlike above, target
+    // is an implicit type, so if its rank is high enough then c itself can be a
+    // bound of it, which is more precise than c'. Likewise for b and source.
 
     // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
