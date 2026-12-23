@@ -148,7 +148,7 @@ except:
 
   MuonInstanceType *instance_type;
   if ((instance_type = muon_instance_type(
-           engine, inductor->rank, inductor->rank, &result->as_type))
+           engine, inductor->rank, &result->as_type))
       == NULL)
     return NULL;
 
@@ -184,7 +184,7 @@ except:
 
   MuonInstanceType *instance_type;
   if ((instance_type = muon_instance_type(
-           engine, inductor->rank, inductor->rank, &lambda_type->as_type))
+           engine, inductor->rank, &lambda_type->as_type))
       == NULL)
     return NULL;
 

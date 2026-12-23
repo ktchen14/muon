@@ -89,7 +89,6 @@ typedef const struct MuonImplicitType {
  */
 typedef const struct MuonInstanceType {
   MUON_TYPE_HEADER;
-  size_t site; ///< The rank to instantiate into
   MuonType *matter;
 } MuonInstanceType;
 
@@ -180,10 +179,10 @@ MuonCoreType *muon_vector_type(MuonEngine *engine, MuonType *matter)
 MuonImplicitType *muon_implicit_type(MuonEngine *engine, size_t rank)
   MUON_HINT_SUFFIX(nonnull);
 
-/// Create an instantiation site of the @a rank, that creates implicit types at
-/// the @a site rank, and restrains to @a matter
+/// Create an instantiation site of the @a rank, that instantiates into the rank
+/// of the @a matter, and restrains to it
 MuonInstanceType *muon_instance_type(
-    MuonEngine *engine, size_t rank, size_t site, MuonType *matter)
+    MuonEngine *engine, size_t rank, MuonType *matter)
   MUON_HINT_SUFFIX(nonnull);
 
 /// Create a join type in the @a engine

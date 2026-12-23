@@ -130,12 +130,12 @@ MuonImplicitType *muon_implicit_type(MuonEngine *engine, size_t rank) {
 }
 
 MuonInstanceType *muon_instance_type(
-    MuonEngine *engine, size_t rank, size_t site, MuonType *matter) {
+    MuonEngine *engine, size_t rank, MuonType *matter) {
   assert(matter->engine == engine);
   assert(matter->rise == 0);
 
-  // Adjustment only ever lowers its rank from its site
-  assert(rank <= site);
+  // Adjustment only ever lowers its rank from that of its matter
+  assert(rank <= matter->rank);
 
   // Each instantiation site is distinct, so this isn't interned
   struct MuonInstanceType *result;
@@ -143,7 +143,6 @@ MuonInstanceType *muon_instance_type(
     return NULL;
   *result = (MuonInstanceType) {
     .as_type = {.tag = MUON_INSTANCE_TYPE, .engine = engine, .rank = rank},
-    .site = site,
     .matter = matter,
   };
 

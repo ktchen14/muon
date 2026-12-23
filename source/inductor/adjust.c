@@ -168,10 +168,7 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
 
       case IS_CONCRETE_TYPE(MuonInstanceType *instance_type) {
         if ((instance_type = muon_instance_type(
-                 engine,
-                 adjuster->rank,
-                 instance_type->site,
-                 instance_type->matter))
+                 engine, adjuster->rank, instance_type->matter))
             == NULL)
           goto except;
         result = &instance_type->as_type;
