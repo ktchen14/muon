@@ -10,14 +10,13 @@
 typedef struct {
   Inductor *inductor;
 
-  /// Target rank to adjust each type to
+  /// Rank to adjust each type to
   size_t rank;
 
-  /// Series of each complete type in the adjustment
+  /// Series of each complete (adjusted) type in the adjustment
   Attitude complete;
 
-  /// Each implicit type adjusted so far whose bounds aren't adjusted yet,
-  /// linked the same way
+  /// Series of each unadjusted implicit type in the adjustment
   Attitude implicit;
 
   /// Each type whose adjustment was found in the inductor, so it isn't
@@ -151,13 +150,13 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
         break;
       }
 
-      case MUON_IMPLICIT_TYPE: {
+      case IS_CONCRETE_TYPE(MuonImplicitType *implicit_type) {
         series = &adjuster->implicit;
 
-        MuonImplicitType *type;
-        if ((type = muon_implicit_type(engine, adjuster->rank)) == NULL)
+        size_t rank = adjuster->rank;
+        if ((implicit_type = muon_implicit_type(engine, rank)) == NULL)
           goto except;
-        result = &type->as_type;
+        result = &implicit_type->as_type;
         break;
       }
 
@@ -231,7 +230,6 @@ static MuonType *adjust_step(Adjuster *adjuster, Attitude root) {
       }
 
       case IS_CONCRETE_TYPE(MuonSkolemType *skolem_type) {
-        // It decays: ub(ρ) if positive, lb(ρ) if negative
         MuonType *argument = (MuonType *[]) {
           skolem_type->meet, skolem_type->join
         }[attitude.charge];
@@ -267,26 +265,24 @@ MuonType *adjust(
 
   Adjuster adjuster = {.inductor = inductor, .rank = rank};
 
-  Attitude root = {type, charge};
-
-  MuonType *root_result;
-  if ((root_result = adjust_step(&adjuster, root)) == NULL)
+  MuonType *result;
+  if ((result = adjust_step(&adjuster, (Attitude) {type, charge})) == NULL)
     goto except;
 
-  MuonType *result;
-  Attitude item;
-  while (!attitude_none(item = series_pop(&adjuster.implicit, &result))) {
+  while (!attitude_none(adjuster.implicit)) {
+    MuonType *result;
+    Attitude attitude = series_pop(&adjuster.implicit, &result);
     assert(is_implicit_type(result));
 
-    MuonImplicitType *type = muon_type_cast(item.type, type);
+    auto type = muon_type_cast(attitude.type, MuonImplicitType *);
     assert(type != NULL);
 
-    type_attach(&adjuster.complete, item, result);
+    type_attach(&adjuster.complete, attitude, result);
 
-    for (size_t i = 0; i < vertex_length(type, item.charge); i++) {
-      MuonType *vertex = dart_vertex_at(inductor, type, item.charge, i);
+    for (size_t i = 0; i < vertex_length(type, attitude.charge); i++) {
+      MuonType *vertex = dart_vertex_at(inductor, type, attitude.charge, i);
 
-      Attitude next = {vertex, item.charge};
+      Attitude next = {vertex, attitude.charge};
 
       // The vertex can be a bound of the result as it is
       if (is_implicit_type(vertex) || vertex->rank <= rank) {
@@ -310,8 +306,8 @@ MuonType *adjust(
 
       // The rule between the vertex and the result is the path through the
       // vertex's adjustment. It isn't a bound.
-      MuonType *source = item.charge ? result : vertex;
-      MuonType *target = item.charge ? vertex : result;
+      MuonType *source = attitude.charge ? result : vertex;
+      MuonType *target = attitude.charge ? vertex : result;
 
       size_t offset;
       if (rule_search(inductor, source, target, &offset) != NULL)
@@ -326,29 +322,30 @@ MuonType *adjust(
     }
   }
 
-  // Record each adjustment into the inductor
-  while (!attitude_none(item = series_pop(&adjuster.complete, &result))) {
-    Adjustment next = {
-      .hash = adjustment_hash(item, rank),
-      .root = item,
-      .rank = rank,
-      .result = result,
+  // Record each complete adjustment in the inductor
+  while (!attitude_none(adjuster.complete)) {
+    MuonType *result;
+    Attitude attitude = series_pop(&adjuster.complete, &result);
+
+    Hash hash = adjustment_hash(attitude, rank);
+    Adjustment adjustment = {
+      .hash = hash, .root = attitude, .rank = rank, .result = result
     };
 
     size_t i = 0;
-    while (hash_at(inductor->adjustment, next.hash, i) != NULL)
+    while (hash_at(inductor->adjustment, hash, i) != NULL)
       i++;
 
-    HashVector(Adjustment) adjustment;
-    if ((adjustment = hash_insert(inductor->adjustment, &next, i)) == NULL)
+    auto vector = inductor->adjustment;
+    if ((vector = hash_insert(vector, &adjustment, i)) == NULL)
       goto except;
-    inductor->adjustment = adjustment;
+    inductor->adjustment = vector;
   }
 
-  while (!attitude_none(series_pop(&adjuster.found, NULL)))
-    ;
+  while (!attitude_none(adjuster.found))
+    series_pop(&adjuster.found, NULL);
 
-  return root_result;
+  return result;
 
 except:
   while (!attitude_none(series_pop(&adjuster.complete, NULL)))

@@ -24,8 +24,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
   // The closure invariant: each type that's reachable from an implicit type is
   // already a bound of it, or its adjustment is.
 
-  MuonImplicitType *implicit_source = muon_type_cast(source, implicit_source);
-  MuonImplicitType *implicit_target = muon_type_cast(target, implicit_target);
+  auto implicit_source = muon_type_cast(source, MuonImplicitType *);
+  auto implicit_target = muon_type_cast(target, MuonImplicitType *);
 
   if (implicit_source != NULL && implicit_target == NULL) {
     size_t k;
