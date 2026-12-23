@@ -20,19 +20,12 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
   // The rank invariant: each type adjacent to an implicit type T is either an
   // implicit type itself or a type with rank ≤ T.
+  //
+  // The closure invariant: each type that's reachable from an implicit type is
+  // already a bound of it, or its adjustment is.
 
   MuonImplicitType *implicit_source = muon_type_cast(source, implicit_source);
   MuonImplicitType *implicit_target = muon_type_cast(target, implicit_target);
-
-  // Each type that's reachable from an implicit type is already a bound of it. So
-  // if a ⇒ m ⇒ b, then relating each bound of m to b relates each bound of a to
-  // b. Then for a ⇒ b, just the edge is enough: the bounds of a and b don't have
-  // to be visited again.
-  //
-  // This holds only if m's rank is at least a's and b's. Otherwise, m has the
-  // adjustment of some bound of a or b in place of the bound itself, and we have
-  // to call coerce(). We also have to if a and b are both explicit types, or if
-  // either has to be adjusted to be a bound of the other.
 
   if (implicit_source != NULL && implicit_target == NULL) {
     size_t k;
@@ -71,12 +64,21 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (t == target || rule_search(inductor, t, target, &k) != NULL)
         continue;
 
+      // If both are explicit types, then neither is a bound
       if (!is_implicit_type(t))
         goto coerce_t_target;
 
-      if (target->rank > t->rank || t->rank > source->rank)
+      // The target has to be adjusted to be a bound of t
+      if (target->rank > t->rank)
         goto coerce_t_target;
 
+      // The source may have the adjustment of a lower bound of t in place of the
+      // bound itself, so the bound has to be visited from t
+      if (t->rank > source->rank)
+        goto coerce_t_target;
+
+      // Each lower bound of t is also one of source, so it's visited here. Just
+      // draw the edge.
       if (rule_insert(inductor, t, target, k) == NULL)
         return -1;
 
@@ -127,12 +129,21 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (t == source || rule_search(inductor, source, t, &k) != NULL)
         continue;
 
+      // If both are explicit types, then neither is a bound
       if (!is_implicit_type(t))
         goto coerce_source_t;
 
-      if (source->rank > t->rank || t->rank > target->rank)
+      // The source has to be adjusted to be a bound of t
+      if (source->rank > t->rank)
         goto coerce_source_t;
 
+      // The target may have the adjustment of an upper bound of t in place of the
+      // bound itself, so the bound has to be visited from t
+      if (t->rank > target->rank)
+        goto coerce_source_t;
+
+      // Each upper bound of t is also one of target, so it's visited here. Just
+      // draw the edge.
       if (rule_insert(inductor, source, t, k) == NULL)
         return -1;
 
@@ -158,8 +169,7 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       return -1;
 
     // Relate source, and each a | ∃(a ⇒ source), to target, and to each
-    // b | ∃(target ⇒ b). As this visits each pair, usually just the edge is
-    // enough. Otherwise, we have to call coerce().
+    // b | ∃(target ⇒ b)
 
     // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
@@ -168,9 +178,10 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
       if (a == target || rule_search(inductor, a, target, &k) != NULL)
         continue;
 
-      // Likewise, if a is an implicit type, then each lower bound of a is one of
-      // source too, but may be adjusted there if a's rank > source. If a is an
-      // explicit type, then it can be a bound of target only if its rank ≤ target.
+      // If a is an implicit type, then each lower bound of a is one of source
+      // too, so it's visited here. But if a's rank > source, then source may
+      // have the adjustment of that bound instead. If a is an explicit type,
+      // then it can be a bound of target only if its rank ≤ target.
       size_t rank = is_implicit_type(a) ? source->rank : target->rank;
       if (a->rank <= rank) {
         if (rule_insert(inductor, a, target, k) == NULL)
@@ -233,7 +244,8 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         if (!is_implicit_type(b) && b->rank > a->rank)
           goto coerce_a_b;
 
-        // Just draw the edge
+        // Each lower bound of a is also one of source, and each upper bound of b
+        // is also one of target, so they're visited here. Just draw the edge.
         if (rule_insert(inductor, a, b, k) == NULL)
           return -1;
         continue;
@@ -426,8 +438,7 @@ int coerce(Inductor *inductor, MuonType *source, MuonType *target) {
 int coerce_type(
     Inductor *inductor, MuonType *source, MuonType *target, MuonNode *reason) {
   inductor->reason = reason;
-
-  if (coerce(inductor, source, target) == -1)
+  if (coerce_step(inductor, source, target) == -1)
     return -1;
 
   while (inductor->restraint != NULL) {
