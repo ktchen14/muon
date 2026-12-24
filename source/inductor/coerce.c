@@ -165,12 +165,14 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
 
       // If this a is an implicit type, then we must ensure that ∀(c | c ⇒ a), c
       // is coercible to target. But from the closure invariant, each c (or its
-      // adjustment c') is also an a in this loop. So we can just add the rule
-      // a ⇒ target. This is so even if source's rank < a's: the rule skips the
-      // rank drop at source, but c' still reaches target through source.
+      // adjustment c') is also an a in this loop. So we can just add the rule a
+      // ⇒ target, regardless of source's rank. Each type t | t ⇒ a will also
+      // encounter target through source, and each type t | target ⇒ t will also
+      // encounter a through source, so source's rank is irrelevant here.
       //
-      // If this a is an explicit type, then we can add the rule as long as a
-      // doesn't need to be adjusted to target's rank.
+      // If a is an explicit type, then we can just add the rule a ⇒ target as
+      // long as a doesn't need to be adjusted to target's rank. The coercion of
+      // a to each b | target ⇒ b is done by a separate loop.
       if (is_implicit_type(a) || target->rank >= a->rank) {
         if (rule_insert(inductor, a, target, k) == NULL)
           return -1;
@@ -219,15 +221,23 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         if (a == b || rule_search(inductor, a, b, &k) != NULL)
           continue;
 
-        // As above, we can just add the rule a ⇒ b, as long as one of them is an
-        // implicit type, and the other doesn't need to be adjusted to its rank
-        if ((is_implicit_type(a) && (is_implicit_type(b) || a->rank >= b->rank))
-            || (is_implicit_type(b) && b->rank >= a->rank)) {
-          if (rule_insert(inductor, a, b, k) == NULL)
-            return -1;
-          continue;
-        }
+        // If both are explicit types, then neither is a bound
+        if (!is_implicit_type(a) && !is_implicit_type(b))
+          goto coerce_a_b;
 
+        // An explicit type has to be adjusted if its rank > the implicit type
+        if (!is_implicit_type(a) && a->rank > b->rank)
+          goto coerce_a_b;
+
+        if (!is_implicit_type(b) && b->rank > a->rank)
+          goto coerce_a_b;
+
+        // As above, we can just add the rule a ⇒ b
+        if (rule_insert(inductor, a, b, k) == NULL)
+          return -1;
+        continue;
+
+      coerce_a_b:
         if (coerce(inductor, a, b) == -1)
           return -1;
       }
