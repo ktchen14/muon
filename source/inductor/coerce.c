@@ -156,28 +156,22 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
     if (rule_insert(inductor, source, target, k) == NULL)
       return -1;
 
-    // Relate source, and each a | ∃(a ⇒ source), to target, and to each
-    // b | ∃(target ⇒ b)
-    //
-    // TODO: Do we have to call coerce() when a's rank > source or b's rank >
-    // target? If c ⇒ a, then source may only have c's adjustment c'. As
-    // c <: c' <: target, relating c' to target is sound. But unlike above, target
-    // is an implicit type, so if its rank is high enough then c itself can be a
-    // bound of it, which is more precise than c'. Likewise for b and source.
-
-    // ∀(a) | ∃(a ⇒ source), assure that a ⇒ target
+    // ∀(a) | ∃(a ⇒ source), ensure that we have the rule a ⇒ target
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
       MuonType *a = dart_vertex_at(inductor, implicit_source, 0, i);
 
       if (a == target || rule_search(inductor, a, target, &k) != NULL)
         continue;
 
-      // If a is an implicit type, then each lower bound of a is one of source
-      // too, so it's visited here. But if a's rank > source, then source may
-      // have the adjustment of that bound instead. If a is an explicit type,
-      // then it can be a bound of target only if its rank ≤ target.
-      size_t rank = is_implicit_type(a) ? source->rank : target->rank;
-      if (a->rank <= rank) {
+      // If this a is an implicit type, then we must ensure that ∀(c | c ⇒ a), c
+      // is coercible to target. But from the closure invariant, each c (or its
+      // adjustment c') is also an a in this loop. So we can just add the rule
+      // a ⇒ target. This is so even if source's rank < a's: the rule skips the
+      // rank drop at source, but c' still reaches target through source.
+      //
+      // If this a is an explicit type, then we can add the rule as long as a
+      // doesn't need to be adjusted to target's rank.
+      if (is_implicit_type(a) || target->rank >= a->rank) {
         if (rule_insert(inductor, a, target, k) == NULL)
           return -1;
         continue;
@@ -187,19 +181,15 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         return -1;
     }
 
-    // ∀(b) | ∃(target ⇒ b), assure that source ⇒ b
+    // ∀(b) | ∃(target ⇒ b), ensure that we have the rule source ⇒ b. This is the
+    // mirror image of the loop above.
     for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
       MuonType *b = dart_vertex_at(inductor, implicit_target, 1, j);
 
       if (b == source || rule_search(inductor, source, b, &k) != NULL)
         continue;
 
-      // If b is an implicit type, then each upper bound of b is one of target
-      // too, so it's visited here. But if b's rank > target, then target may
-      // have the adjustment of that bound instead. If b is an explicit type,
-      // then it can be a bound of source only if its rank ≤ source.
-      size_t rank = is_implicit_type(b) ? target->rank : source->rank;
-      if (b->rank <= rank) {
+      if (is_implicit_type(b) || source->rank >= b->rank) {
         if (rule_insert(inductor, source, b, k) == NULL)
           return -1;
         continue;
@@ -209,42 +199,35 @@ static int coerce_step(Inductor *inductor, MuonType *source, MuonType *target) {
         return -1;
     }
 
-    // ∀(a, b) | ∃(a ⇒ source) and ∃(target ⇒ b), assure that a ⇒ b
+    // ∀(a, b) | ∃(a ⇒ source) and ∃(target ⇒ b), ensure that a is coercible to b
     for (size_t i = 0; i < vertex_length(implicit_source, 0); i++) {
       MuonType *a = dart_vertex_at(inductor, implicit_source, 0, i);
 
-      // We called coerce() on a ⇒ target above, which relates a to each b
-      if (is_implicit_type(a) && a->rank > source->rank)
+      // If a needs to be adjusted to target's rank, then coercing a ⇒ target
+      // relates its adjustment to each b
+      if (!is_implicit_type(a) && a->rank > target->rank)
         continue;
 
       for (size_t j = 0; j < vertex_length(implicit_target, 1); j++) {
         MuonType *b = dart_vertex_at(inductor, implicit_target, 1, j);
 
-        // We called coerce() on source ⇒ b above, which relates each a to b
-        if (is_implicit_type(b) && b->rank > target->rank)
+        // If b needs to be adjusted to source's rank, then coercing source ⇒ b
+        // relates each a to its adjustment
+        if (!is_implicit_type(b) && b->rank > source->rank)
           continue;
 
         if (a == b || rule_search(inductor, a, b, &k) != NULL)
           continue;
 
-        // If both are explicit types, then neither is a bound
-        if (!is_implicit_type(a) && !is_implicit_type(b))
-          goto coerce_a_b;
+        // As above, we can just add the rule a ⇒ b, as long as one of them is an
+        // implicit type, and the other doesn't need to be adjusted to its rank
+        if ((is_implicit_type(a) && (is_implicit_type(b) || a->rank >= b->rank))
+            || (is_implicit_type(b) && b->rank >= a->rank)) {
+          if (rule_insert(inductor, a, b, k) == NULL)
+            return -1;
+          continue;
+        }
 
-        // An explicit type has to be adjusted if its rank > the implicit type
-        if (!is_implicit_type(a) && a->rank > b->rank)
-          goto coerce_a_b;
-
-        if (!is_implicit_type(b) && b->rank > a->rank)
-          goto coerce_a_b;
-
-        // Each lower bound of a is also one of source, and each upper bound of b
-        // is also one of target, so they're visited here. Just draw the edge.
-        if (rule_insert(inductor, a, b, k) == NULL)
-          return -1;
-        continue;
-
-      coerce_a_b:
         if (coerce(inductor, a, b) == -1)
           return -1;
       }
